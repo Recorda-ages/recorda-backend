@@ -151,6 +151,7 @@ Todos exigem autenticação e respondem 404 quando `TRENDS_ENABLED=false`.
 | `POST /trends/{trend_id}/responses` | postar |
 | `GET /trend-responses/{response_id}` | abrir um post (notificação, link) |
 | `DELETE /trend-responses/{response_id}` | apagar a própria resposta (exclusão lógica) |
+| `GET /users/{user_id}/trend-responses?cursor&limit` | aba "Trends" do perfil: respostas da pessoa, da mais recente para a mais antiga, com a mesma regra de privacidade de `GET /users/{user_id}/recordas` (conta privada só para seguidores aceitos) |
 | `POST` / `DELETE /trend-responses/{response_id}/like` | curtir |
 | `GET` / `POST /trend-responses/{response_id}/comments`, `DELETE /trend-responses/{response_id}/comments/{comment_id}` | comentários |
 
@@ -329,7 +330,7 @@ Regras para cada migration (já previstas no README):
 | Fase | Entrega | Depende de |
 | --- | --- | --- |
 | 1 | Models, migrations `0014` e `0015`, `TRENDS_ENABLED`, `GET /trends/draw`, `GET /trends/{id}` | |
-| 2 | `GET /music/albums/search`, `POST /trends/{id}/responses`, `GET`/`DELETE /trend-responses/{id}`, lista de respostas | 1 |
+| 2 | `GET /music/albums/search`, `POST /trends/{id}/responses`, `GET`/`DELETE /trend-responses/{id}`, lista de respostas, aba "Trends" do perfil (`GET /users/{id}/trend-responses`) | 1 |
 | 3 | Curtidas, comentários, notificações (`0016`, `include_trends`) | 2 |
 | 4 | `GET /feed/timeline` | 2 |
 | 5 | Criação de Trends por usuários (`POST /trends`) e denúncia e moderação de respostas e Trends (`0017`, painel admin) | 3 |
@@ -355,6 +356,7 @@ Melhorias recomendadas, fora deste plano:
 - Regras de validação (quantidade, tipo, layout, artista, repetição, `via_response_id`).
 - Visibilidade: conta privada, autor suspenso ou excluído, resposta apagada.
 - Uma resposta ativa por Trend (409) e nova resposta depois de apagar.
+- Aba "Trends" do perfil: conta privada, ordem e cursor; a grade de recordas continua igual.
 - Feed misturado: ordem, cursor entre páginas com os dois tipos, empate de `created_at`.
 - Notificações: filtradas sem `include_trends`, presentes com ele, sem autonotificação.
 - Deezer fora do ar: nada é gravado.
@@ -367,12 +369,6 @@ Tomadas:
 1. Só três fundos (`COVER`, `PAPER`, `DARK`), todos liberados. Nada é pago nem desbloqueado.
 2. Não existe diferença entre Trends cadastradas pelo time e criadas por usuários. O lançamento vem com pelo menos 50 Trends, inseridas por migration, e o sorteio usa todas as Trends ativas.
 3. Quem criou a Trend não é notificado quando alguém responde.
+4. As respostas aparecem no perfil numa aba própria, "Trends", ao lado da grade de recordas, via `GET /users/{user_id}/trend-responses` (seção 6). A grade atual (`GET /users/{user_id}/recordas`) não muda, e quem usa a versão antiga do app não é afetado.
 
-Em aberto:
-
-1. **Respostas no perfil.** Hoje a aba principal do perfil é uma grade com os recordas da pessoa (`GET /users/{id}/recordas`). A dúvida é se as respostas de Trend também aparecem lá. Opções:
-   - não aparecem (só no Feed e na página da Trend);
-   - aba própria "Trends" no perfil, com endpoint novo `GET /users/{id}/trend-responses`;
-   - misturadas na grade com os recordas, também por endpoint novo, porque mudar o atual quebraria o app em produção.
-
-   Recomendação: aba própria, que não muda a grade atual e deixa os dois tipos fáceis de achar.
+Não há decisões em aberto.
