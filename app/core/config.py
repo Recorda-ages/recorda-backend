@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     seed_admin_password: str = "Admin@1234"
     deezer_base_url: str = "https://api.deezer.com"
     deezer_timeout_seconds: float = 5.0
+    # Liga as rotas de Trends. Desligado, elas respondem 404 e o app esconde a área.
+    trends_enabled: bool = False
 
 
 settings = Settings()

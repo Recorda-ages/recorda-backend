@@ -11,6 +11,13 @@ from app.models.recorda_comment import RecordaComment
 from app.models.recorda_like import RecordaLike
 from app.models.recorda_mention import RecordaMention
 from app.models.report import Report
+from app.models.trend import (
+    Trend,
+    TrendResponse,
+    TrendResponseComment,
+    TrendResponseItem,
+    TrendResponseLike,
+)
 from app.models.user_favorite_artist import UserFavoriteArtist
 from app.models.user_favorite_genre import UserFavoriteGenre
 
@@ -26,6 +33,11 @@ __all__ = [
     "RecordaLike",
     "RecordaMention",
     "Report",
+    "Trend",
+    "TrendResponse",
+    "TrendResponseComment",
+    "TrendResponseItem",
+    "TrendResponseLike",
     "UserFavoriteArtist",
     "UserFavoriteGenre",
 ]
