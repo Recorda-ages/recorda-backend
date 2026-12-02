@@ -50,7 +50,7 @@ def alembic_at(pg_db, pg_database_url):
 def test_seed_has_fifty_drawable_trends_without_creator(pg_db):
     trends = pg_db.scalars(select(Trend)).all()
 
-    assert len(trends) == 50
+    assert len(trends) == 52
     assert all(t.creator_id is None and t.deleted_at is None for t in trends)
     assert all(len(t.prompt) <= 160 and len(t.title) <= 80 for t in trends)
     assert {t.item_count for t in trends} <= {1, 3, 4, 5, 6}
@@ -93,13 +93,13 @@ def test_round_trip_keeps_existing_data(pg_db, alembic_at):
     assert "trend_response_id" not in columns
     pg_db.rollback()
 
-    # A Trend com resposta fica; as outras 49 do lançamento saem.
+    # A Trend com resposta fica; as outras 51 do lançamento saem.
     alembic_at("downgrade", "0014_trends")
     assert pg_db.scalar(select(func.count()).select_from(Trend)) == 1
     pg_db.rollback()
 
     alembic_at("upgrade", "0015_trend_seed")
-    assert pg_db.scalar(select(func.count()).select_from(Trend)) == 50
+    assert pg_db.scalar(select(func.count()).select_from(Trend)) == 52
     pg_db.rollback()
 
     pg_db.execute(text("DELETE FROM trend_response_item"))
@@ -114,5 +114,5 @@ def test_round_trip_keeps_existing_data(pg_db, alembic_at):
 
     alembic_at("upgrade", "head")
     assert TREND_TABLES <= set(inspect(pg_db.bind).get_table_names())
-    assert pg_db.scalar(select(func.count()).select_from(Trend)) == 50
+    assert pg_db.scalar(select(func.count()).select_from(Trend)) == 52
     assert pg_db.scalar(select(func.count()).select_from(TrendResponse)) == 0

@@ -24,6 +24,14 @@ depends_on: str | Sequence[str] | None = None
 
 # (título, pergunta, tipo, quantidade). A posição na lista define o ID.
 LAUNCH_TRENDS: tuple[tuple[str, str, str, int], ...] = (
+    ("6 álbuns favoritos", "Os seis álbuns que você mais ama.", "ALBUM", 6),
+    ("6 músicas favoritas", "As seis músicas que você mais ama.", "TRACK", 6),
+    (
+        "6 artistas favoritos",
+        "Os seis artistas ou bandas que você mais ama.",
+        "ARTIST",
+        6,
+    ),
     (
         "Um álbum perfeito",
         "O álbum que você ouve do começo ao fim sem pular nenhuma faixa.",
@@ -109,12 +117,6 @@ LAUNCH_TRENDS: tuple[tuple[str, str, str, int], ...] = (
         "O artista ou a banda que mais tocou no seu fone este ano.",
         "ARTIST",
         1,
-    ),
-    (
-        "Seus 5 artistas favoritos",
-        "Os cinco artistas que você levaria para a vida toda.",
-        "ARTIST",
-        5,
     ),
     ("A música para começar o dia", "A música que você ouve de manhã.", "TRACK", 1),
     (
