@@ -136,3 +136,21 @@ def admin_user_token(admin_user: AppUser) -> str:
 @pytest.fixture
 def expired_token(common_user: AppUser) -> str:
     return token_for(common_user, expires_delta=timedelta(minutes=-5))
+
+
+@pytest.fixture
+def trends_on(monkeypatch):
+    """Liga TRENDS_ENABLED só durante o teste."""
+    monkeypatch.setattr(settings, "trends_enabled", True)
+
+
+@pytest.fixture
+def deezer(client):
+    """Troca as respostas do Deezer usadas pelo client: deezer({"/album/1": {...}})."""
+
+    def _use(routes=None, **kwargs):
+        app.dependency_overrides[get_deezer_client] = lambda: deezer_stub(
+            routes, **kwargs
+        )
+
+    return _use

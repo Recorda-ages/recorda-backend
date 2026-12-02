@@ -26,13 +26,22 @@ from app.schemas.notification import (
 
 
 def list_notifications(
-    db: Session, recipient_id: UUID, *, limit: int, offset: int
+    db: Session,
+    recipient_id: UUID,
+    *,
+    limit: int,
+    offset: int,
+    include_trends: bool = False,
 ) -> NotificationPage:
-    rows = repository.list_for_recipient(db, recipient_id, limit=limit, offset=offset)
+    rows = repository.list_for_recipient(
+        db, recipient_id, limit=limit, offset=offset, include_trends=include_trends
+    )
 
     return NotificationPage(
         items=[_to_item(row) for row in rows],
-        unread_count=repository.count_unread(db, recipient_id),
+        unread_count=repository.count_unread(
+            db, recipient_id, include_trends=include_trends
+        ),
     )
 
 
@@ -192,4 +201,7 @@ def _to_item(row: Row) -> NotificationItem:
         recorda_media_url=row.recorda_media_url if shows_recorda else None,
         recorda_media_type=row.recorda_media_type if shows_recorda else None,
         recorda_song_cover_url=row.recorda_song_cover_url if shows_recorda else None,
+        trend_response_id=notification.trend_response_id,
+        trend_title=getattr(row, "trend_title", None),
+        trend_image_url=getattr(row, "trend_image_url", None),
     )

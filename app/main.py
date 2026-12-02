@@ -20,6 +20,7 @@ from app.api.routes import (
     recorda,
     report,
     retrospectives,
+    trend,
     user,
 )
 from app.core.config import settings
@@ -66,6 +67,13 @@ tags_metadata = [
         "description": "Denúncias de conteúdo enviadas pelos usuários.",
     },
     {
+        "name": "trends",
+        "description": (
+            "Trends: sorteio, respostas, curtidas e comentários. "
+            "Respondem 404 com TRENDS_ENABLED desligado."
+        ),
+    },
+    {
         "name": "retrospectives",
         "description": "Retrospectivas de Recordas.",
     },
@@ -109,6 +117,10 @@ app.include_router(report.router, prefix="/api/v1")
 app.include_router(calendar.router, prefix="/api/v1")
 app.include_router(calendar.user_calendar_router, prefix="/api/v1")
 app.include_router(retrospectives.router, prefix="/api/v1")
+app.include_router(trend.router, prefix="/api/v1")
+app.include_router(trend.responses_router, prefix="/api/v1")
+app.include_router(trend.user_responses_router, prefix="/api/v1")
+app.include_router(trend.timeline_router, prefix="/api/v1")
 
 
 @app.get("/api/v1")
