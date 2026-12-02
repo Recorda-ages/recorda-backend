@@ -9,7 +9,9 @@ Referência visual: protótipo do refactor de UI (frontend, `docs/prototype/`).
 - **Trend**: um desafio com título, pergunta, tipo de item (álbum, artista, música ou misto) e quantidade de itens (1, 3, 4, 5 ou 6). Ex.: "Álbum no-skip", 1 álbum; "Pódio dos artistas da adolescência", 3 artistas.
 - **Resposta**: o post de um usuário para uma Trend. São as escolhas dele, na ordem, com um fundo e um layout. No Feed ela aparece como um template no formato story (9:16), no lugar da mídia de um recorda.
 - **Fazer a minha**: a partir do post de outra pessoa, o usuário abre a mesma Trend, com título, tipo e quantidade fixos e escolhas vazias. O editor começa com o fundo e o layout do post de origem. Ao postar, quem postou a origem é avisado.
-- **Primeira Trend**: no cadastro, o app sorteia uma de 10 Trends curadas e leva direto para a criação.
+- **Primeira Trend**: no cadastro, o servidor sorteia uma Trend e o app leva direto para a criação. No lançamento, o banco já vem com pelo menos 50 Trends cadastradas pelo time.
+- **Todas as Trends são iguais.** Não há Trend "oficial": as cadastradas no lançamento e as criadas por usuários têm o mesmo formato, aparecem do mesmo jeito e entram no mesmo sorteio.
+- **Nada é pago nem bloqueado.** Os três fundos (capa esmaecida, branco e escuro) ficam liberados para todos.
 - **Página da Trend**: a pergunta, quantas pessoas fizeram, o botão "Fazer a minha" e as respostas de quem o usuário segue.
 
 ## 2. Princípios
@@ -42,14 +44,14 @@ Por quê:
 - A imagem do template (gerada no aparelho só para compartilhar).
 - URL de prévia de áudio: as do Deezer expiram em cerca de 15 minutos. Guardamos o `deezer_id` da música e usamos o endpoint que já existe, `GET /music/tracks/{track_id}/preview`.
 - Contadores (respostas, curtidas): calculados com `COUNT` sobre índices, como já é feito com as curtidas de recorda. Evita contador dessincronizado.
-- O sorteio da primeira Trend: a lista curada vem do servidor e o sorteio acontece no app.
+- O resultado do sorteio da primeira Trend: o servidor sorteia na hora e não guarda nada; o que fica salvo é a resposta, se o usuário postar.
 - Estado do editor e rascunhos: ficam no aparelho até postar.
 
 ## 4. Modelo de dados
 
 ### 4.1 `trend`
 
-A definição do desafio. Fica imutável depois da primeira resposta, para que todas as respostas sejam comparáveis.
+A definição do desafio. Fica imutável depois da primeira resposta, para que todas as respostas sejam comparáveis. Não há coluna de origem nem de destaque: as Trends do lançamento e as criadas por usuários são iguais.
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
@@ -58,16 +60,13 @@ A definição do desafio. Fica imutável depois da primeira resposta, para que t
 | `prompt` | Text | obrigatório, até 160 caracteres |
 | `item_type` | String | `ALBUM`, `ARTIST`, `TRACK` ou `MIXED` (check) |
 | `item_count` | SmallInteger | `IN (1, 3, 4, 5, 6)` (check) |
-| `origin` | String | `OFFICIAL` (curada pelo time) ou `COMMUNITY` (criada por usuário) (check) |
-| `creator_id` | UUID FK `app_user`, nulo | `ON DELETE SET NULL`; nulo em Trends oficiais |
+| `creator_id` | UUID FK `app_user`, nulo | `ON DELETE SET NULL`; nulo nas Trends cadastradas pelo time no lançamento e quando a conta do criador é excluída |
 | `scope_deezer_artist_id` | String, nulo | Trend restrita a um artista ("Meu top 5 Taylor Swift") |
 | `scope_artist_name` | String, nulo | cópia do nome, para exibir |
-| `starter_rank` | SmallInteger, nulo | preenchido nas 10 Trends do sorteio do cadastro (1 a 10) |
-| `featured_from` / `featured_until` | DateTime tz, nulo | janela de "Trend da semana" |
 | `created_at` | DateTime tz | |
 | `deleted_at` | DateTime tz, nulo | exclusão lógica, como em `recorda` |
 
-Índices: parcial em `starter_rank` onde não é nulo; `(featured_from, featured_until)`.
+Índice: parcial em `created_at` onde `deleted_at IS NULL`, para listagem e sorteio.
 
 ### 4.2 `trend_response`
 
@@ -78,7 +77,7 @@ O post. Uma resposta ativa por usuário por Trend.
 | `response_id` | UUID PK | |
 | `trend_id` | UUID FK `trend` | |
 | `user_id` | UUID FK `app_user` | |
-| `theme` | String | `COVER` (capa esmaecida), `PAPER` (branco), `DARK` (escuro) (check) |
+| `theme` | String | `COVER` (capa esmaecida), `PAPER` (branco), `DARK` (escuro) (check); todos liberados, sem desbloqueio |
 | `layout` | String | `HERO`, `LIST` ou `GRID` (check); compatibilidade com a quantidade validada no serviço |
 | `via_response_id` | UUID FK `trend_response`, nulo | resposta a partir da qual o usuário fez a sua ("Fazer a minha"); `ON DELETE SET NULL` |
 | `created_at` | DateTime tz | |
@@ -141,8 +140,7 @@ Todos exigem autenticação e respondem 404 quando `TRENDS_ENABLED=false`.
 
 | Método e rota | Uso no app |
 | --- | --- |
-| `GET /trends/starters` | as 10 Trends do sorteio do cadastro, por `starter_rank` |
-| `GET /trends/featured` | Trend da semana (a que está na janela de destaque) |
+| `GET /trends/draw?exclude={trend_id}` | sorteio do cadastro e "Sortear outra": uma Trend ativa ao acaso, diferente de `exclude` e das que o usuário já respondeu |
 | `GET /trends/{trend_id}` | página da Trend: definição, `responses_count`, `my_response_id` (ou nulo) e até 10 respostas de quem o usuário segue |
 | `GET /trends/{trend_id}/responses?cursor&limit&scope=following\|all` | lista paginada de respostas |
 
@@ -228,7 +226,7 @@ Implementação:
 | `TREND_LIKE` | curtida numa resposta | autor da resposta |
 | `TREND_COMMENT` | comentário numa resposta | autor da resposta |
 
-As três usam a coluna nova `notification.trend_response_id`.
+As três usam a coluna nova `notification.trend_response_id`. Quem criou a Trend não é notificado quando alguém responde.
 
 **Versões antigas do app:**
 
@@ -244,7 +242,7 @@ As três usam a coluna nova `notification.trend_response_id`.
   3. liga em produção;
   4. app novo nas lojas.
 
-  Se o app sair antes, ele esconde as Trends quando `/trends/starters` responde 404.
+  Se o app sair antes, ele esconde as Trends quando `/trends/draw` responde 404.
 - Desfazer uma fase: voltar a imagem anterior. O código antigo ignora as tabelas novas, então não é preciso rodar `downgrade` nem restaurar banco. Restaurar snapshot só se houver dado corrompido.
 
 ## 10. Migrations
@@ -252,11 +250,11 @@ As três usam a coluna nova `notification.trend_response_id`.
 | Migration | Conteúdo | Fase |
 | --- | --- | --- |
 | `0014_trends` | `trend`, `trend_response`, `trend_response_item` e índices | 1 |
-| `0015_trend_starters` | inserção das 10 Trends iniciais e da primeira Trend da semana, com UUIDs fixos (idempotente; o `downgrade` apaga só esses IDs) | 1 |
+| `0015_trend_seed` | inserção das Trends do lançamento (pelo menos 50), com UUIDs fixos e `creator_id` nulo (idempotente; o `downgrade` apaga só esses IDs, e só se ainda não tiverem respostas) | 1 |
 | `0016_trend_social` | `trend_response_like`, `trend_response_comment`; `notification.trend_response_id` e nova `ck_notification_type` | 3 |
 | `0017_report_trend_response` | `report.trend_response_id` e nova `ck_report_single_target` | 5 |
 
-Trends iniciais (do protótipo; conteúdo final a validar com o time):
+Trends do lançamento: proposta de 50, com as 10 do protótipo nas primeiras linhas. Títulos, perguntas e quantidades são para o time validar antes da migration.
 
 | # | Título | Tipo | Itens |
 | --- | --- | --- | --- |
@@ -270,6 +268,46 @@ Trends iniciais (do protótipo; conteúdo final a validar com o time):
 | 8 | Para gritar com o vidro aberto | música | 1 |
 | 9 | Refrão de estádio | música | 1 |
 | 10 | O álbum herdado | álbum | 1 |
+| 11 | 4 álbuns que contam sua história | álbum | 4 |
+| 12 | Trilha sonora da sua infância | música | 3 |
+| 13 | A música do primeiro amor | música | 1 |
+| 14 | Para chorar no banho | música | 3 |
+| 15 | Discos para ouvir na estrada | álbum | 3 |
+| 16 | O artista que você defende em qualquer discussão | artista | 1 |
+| 17 | Top 5 artistas de sempre | artista | 5 |
+| 18 | A música que te acorda de bom humor | música | 1 |
+| 19 | 6 álbuns da sua vida | álbum | 6 |
+| 20 | A capa de álbum mais bonita | álbum | 1 |
+| 21 | Para dançar sozinho em casa | música | 3 |
+| 22 | O show que você ainda vai ver | artista | 1 |
+| 23 | A música para mandar para o ex | música | 1 |
+| 24 | Um álbum para cada estação | álbum | 4 |
+| 25 | O hino do seu grupo de amigos | música | 1 |
+| 26 | Artistas que você descobriu este ano | artista | 3 |
+| 27 | Para estudar ou trabalhar concentrado | álbum | 3 |
+| 28 | A música mais tocada no seu fone | música | 1 |
+| 29 | O álbum que você daria de presente | álbum | 1 |
+| 30 | Seu line-up de festival dos sonhos | artista | 6 |
+| 31 | Músicas que todo mundo deveria ouvir uma vez | música | 5 |
+| 32 | O feat perfeito | música | 1 |
+| 33 | Para o fim de uma festa | música | 3 |
+| 34 | O álbum de estreia favorito | álbum | 1 |
+| 35 | Artistas brasileiros que você leva para qualquer lugar | artista | 4 |
+| 36 | A música que você sabe a letra inteira | música | 1 |
+| 37 | Seu dia em 4 músicas | música | 4 |
+| 38 | O artista que seus pais te apresentaram | artista | 1 |
+| 39 | Álbuns para um domingo chuvoso | álbum | 3 |
+| 40 | A música que te lembra uma viagem | música | 1 |
+| 41 | 5 músicas para treinar | música | 5 |
+| 42 | O álbum que envelheceu bem | álbum | 1 |
+| 43 | Sua trilha: um artista, um álbum e uma música | misto | 3 |
+| 44 | O artista que você ouviu antes de todo mundo | artista | 1 |
+| 45 | A música para tocar no seu casamento | música | 1 |
+| 46 | Discos para ouvir do começo ao fim | álbum | 5 |
+| 47 | A música mais triste que você ama | música | 1 |
+| 48 | Artistas que mudaram seu estilo | artista | 3 |
+| 49 | 6 músicas que resumem sua vida | música | 6 |
+| 50 | O álbum para apresentar a um amigo | álbum | 1 |
 
 Regras para cada migration (já previstas no README):
 
@@ -290,13 +328,13 @@ Regras para cada migration (já previstas no README):
 
 | Fase | Entrega | Depende de |
 | --- | --- | --- |
-| 1 | Models, migrations `0014` e `0015`, `TRENDS_ENABLED`, `GET /trends/starters`, `GET /trends/featured`, `GET /trends/{id}` | |
+| 1 | Models, migrations `0014` e `0015`, `TRENDS_ENABLED`, `GET /trends/draw`, `GET /trends/{id}` | |
 | 2 | `GET /music/albums/search`, `POST /trends/{id}/responses`, `GET`/`DELETE /trend-responses/{id}`, lista de respostas | 1 |
 | 3 | Curtidas, comentários, notificações (`0016`, `include_trends`) | 2 |
 | 4 | `GET /feed/timeline` | 2 |
-| 5 | Trends da comunidade (`POST /trends`) e denúncia e moderação de respostas e Trends (`0017`, painel admin) | 3 |
+| 5 | Criação de Trends por usuários (`POST /trends`) e denúncia e moderação de respostas e Trends (`0017`, painel admin) | 3 |
 
-A fase 5 fica por último de propósito: até lá só existem Trends oficiais e as respostas não têm texto livre (os itens vêm do Deezer). Por isso o risco de moderação nas fases 1 a 4 é baixo.
+A fase 5 fica por último de propósito: até lá só existem as Trends cadastradas pelo time, e as respostas não têm texto livre (os itens vêm do Deezer). Por isso o risco de moderação nas fases 1 a 4 é baixo. Quando usuários puderem criar, a Trend criada é igual às do lançamento e entra no mesmo sorteio; título e pergunta passam a precisar de denúncia e moderação.
 
 ## 12. Deploy de cada fase
 
@@ -322,9 +360,19 @@ Melhorias recomendadas, fora deste plano:
 - Deezer fora do ar: nada é gravado.
 - Migrations: `upgrade` e `downgrade` com dados existentes.
 
-## 14. Decisões em aberto
+## 14. Decisões
 
-1. Fundos "Vinil Ouro" e "Holo" do protótipo, que são desbloqueados por sequência de posts: entram depois? A coluna `theme` aceita novos valores trocando a check.
-2. Quem cura as Trends oficiais e a Trend da semana: migration de dados (proposta deste plano) ou endpoints de admin?
-3. Em Trends da comunidade, o criador também recebe notificação quando alguém responde sem `via_response_id`?
-4. Respostas aparecem no perfil, junto com os recordas? Isso afeta `GET /users/{id}/recordas` e precisaria de um endpoint novo para não quebrar o app atual.
+Tomadas:
+
+1. Só três fundos (`COVER`, `PAPER`, `DARK`), todos liberados. Nada é pago nem desbloqueado.
+2. Não existe diferença entre Trends cadastradas pelo time e criadas por usuários. O lançamento vem com pelo menos 50 Trends, inseridas por migration, e o sorteio usa todas as Trends ativas.
+3. Quem criou a Trend não é notificado quando alguém responde.
+
+Em aberto:
+
+1. **Respostas no perfil.** Hoje a aba principal do perfil é uma grade com os recordas da pessoa (`GET /users/{id}/recordas`). A dúvida é se as respostas de Trend também aparecem lá. Opções:
+   - não aparecem (só no Feed e na página da Trend);
+   - aba própria "Trends" no perfil, com endpoint novo `GET /users/{id}/trend-responses`;
+   - misturadas na grade com os recordas, também por endpoint novo, porque mudar o atual quebraria o app em produção.
+
+   Recomendação: aba própria, que não muda a grade atual e deixa os dois tipos fáceis de achar.
