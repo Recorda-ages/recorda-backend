@@ -5,10 +5,11 @@ do layout e da cópia dos itens do Deezer feita no momento da publicação.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -226,4 +227,26 @@ class TrendResponseComment(Base):
     )
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class TrendWeek(Base):
+    """Trend publicada em cada semana (segunda-feira, horário de São Paulo).
+
+    A semana é preenchida na primeira consulta, com a próxima Trend da fila;
+    o time pode agendar semanas futuras inserindo linhas aqui.
+    """
+
+    __tablename__ = "trend_week"
+    __table_args__ = (Index("ix_trend_week_trend_id", "trend_id"),)
+
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    trend_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("trend.trend_id"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=now_utc,
+        server_default=func.now(),
     )

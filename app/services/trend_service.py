@@ -1,6 +1,7 @@
 """Regras das Trends: sorteio, página da Trend, respostas, curtidas e comentários."""
 
 from collections.abc import Sequence
+from datetime import date, timedelta
 from uuid import UUID
 
 import httpx
@@ -8,7 +9,7 @@ from sqlalchemy.engine import Row
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.time import now_utc
+from app.core.time import local_midnight_utc, local_today, now_utc, week_start
 from app.models import (
     AppUser,
     Trend,
@@ -34,6 +35,7 @@ from app.schemas.comment import CommentRead
 from app.schemas.feed import FeedAuthor
 from app.schemas.recorda import RecordaLikeState
 from app.schemas.trend import (
+    CurrentTrend,
     TrendDetail,
     TrendRead,
     TrendResponseCreate,
@@ -87,7 +89,7 @@ class NotTrendResponseOwnerError(Exception):
 # ---------------------------------------------------------------- Trends
 
 
-def to_trend_read(trend: Trend) -> TrendRead:
+def to_trend_read(trend: Trend, week_start: date | None = None) -> TrendRead:
     return TrendRead(
         trend_id=trend.trend_id,
         title=trend.title,
@@ -96,24 +98,32 @@ def to_trend_read(trend: Trend) -> TrendRead:
         item_count=trend.item_count,
         scope_deezer_artist_id=trend.scope_deezer_artist_id,
         scope_artist_name=trend.scope_artist_name,
+        week_start=week_start,
     )
 
 
-def draw(db: Session, viewer: AppUser, exclude: UUID | None) -> TrendRead:
-    """Sorteia uma Trend que o usuário ainda não respondeu.
-
-    Se ele já respondeu todas, volta a considerar as respondidas; `exclude`
-    só é ignorado quando é a única Trend que sobrou.
-    """
-    excluded = [exclude] if exclude else []
-    trend = (
-        repository.draw(db, exclude_ids=excluded, skip_answered_by=viewer.user_id)
-        or repository.draw(db, exclude_ids=excluded, skip_answered_by=None)
-        or repository.draw(db, exclude_ids=[], skip_answered_by=None)
-    )
+def ensure_current_week(db: Session) -> tuple[date, Trend]:
+    """Trend da semana atual; publica a próxima da fila se a semana estiver vazia."""
+    current_week = week_start(local_today())
+    trend = repository.get_week_trend(db, current_week)
     if trend is None:
-        raise TrendNotFoundError
-    return to_trend_read(trend)
+        queued = repository.next_queued_trend(db)
+        if queued is None:
+            raise TrendNotFoundError
+        repository.assign_week(db, current_week, queued.trend_id)
+        db.commit()
+        trend = repository.get_week_trend(db, current_week)
+    return current_week, trend
+
+
+def get_current_trend(db: Session, viewer: AppUser) -> CurrentTrend:
+    """A Trend da semana, a mesma para todos (é a do primeiro acesso também)."""
+    current_week, trend = ensure_current_week(db)
+    detail = get_trend_detail(db, trend.trend_id, viewer)
+    return CurrentTrend(
+        **detail.model_dump(),
+        next_trend_at=local_midnight_utc(current_week + timedelta(days=7)),
+    )
 
 
 def get_trend_detail(db: Session, trend_id: UUID, viewer: AppUser) -> TrendDetail:
@@ -121,8 +131,9 @@ def get_trend_detail(db: Session, trend_id: UUID, viewer: AppUser) -> TrendDetai
     query = repository.responses_query(
         viewer.user_id, trend_id=trend_id, following_only=True
     ).limit(FOLLOWING_PREVIEW_LIMIT)
+    first_week = repository.first_weeks(db, [trend.trend_id]).get(trend.trend_id)
     return TrendDetail(
-        **to_trend_read(trend).model_dump(),
+        **to_trend_read(trend, first_week).model_dump(),
         responses_count=repository.count_responses(db, trend_id),
         my_response_id=repository.get_live_response_id(
             db, user_id=viewer.user_id, trend_id=trend_id
@@ -173,7 +184,9 @@ def _page(db, query, cursor_values, limit, viewer_id) -> TrendResponsePage:
 
 
 def _get_trend(db: Session, trend_id: UUID) -> Trend:
-    trend = repository.get_live_trend(db, trend_id)
+    """Trend já publicada. As da fila ainda não existem para os usuários."""
+    current_week, _ = ensure_current_week(db)
+    trend = repository.get_released_trend(db, trend_id, current_week)
     if trend is None:
         raise TrendNotFoundError
     return trend
@@ -330,6 +343,7 @@ def hydrate(
     responses = [row.TrendResponse for row in rows]
     ids = [r.response_id for r in responses]
     trends = repository.get_trends(db, {r.trend_id for r in responses})
+    weeks = repository.first_weeks(db, trends.keys())
     items = repository.items_for(db, ids)
     likes = repository.summarize_likes(db, ids, viewer_id)
     comments = repository.count_comments(db, ids)
@@ -344,7 +358,9 @@ def hydrate(
         result.append(
             TrendResponseRead(
                 response_id=response.response_id,
-                trend=to_trend_read(trends[response.trend_id]),
+                trend=to_trend_read(
+                    trends[response.trend_id], weeks.get(response.trend_id)
+                ),
                 author=FeedAuthor(
                     user_id=response.user_id,
                     username=row.username,

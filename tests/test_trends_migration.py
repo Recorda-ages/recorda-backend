@@ -9,7 +9,7 @@ from sqlalchemy import func, inspect, select, text
 from alembic import command
 from app.core.config import settings
 from app.db.session import Base
-from app.models import Notification, Recorda, Trend, TrendResponse
+from app.models import Notification, Recorda, RecordaTheme, Trend, TrendResponse
 from app.models.notification import TYPE_LIKE, TYPE_TREND_LIKE
 from app.services import notification_service
 from tests.factories import (
@@ -27,6 +27,11 @@ TREND_TABLES = {
     "trend_response_item",
     "trend_response_like",
     "trend_response_comment",
+    "trend_week",
+    "recorda_theme",
+    "recorda_theme_day",
+    "push_device",
+    "push_campaign",
 }
 
 
@@ -57,12 +62,19 @@ def test_seed_has_fifty_drawable_trends_without_creator(pg_db):
     assert {t.item_type for t in trends} == {"ALBUM", "ARTIST", "TRACK", "MIXED"}
 
 
+def test_seed_has_forty_daily_themes(pg_db):
+    themes = pg_db.scalars(select(RecordaTheme)).all()
+
+    assert len(themes) == 40
+    assert {"Saudade", "Amor", "Alguém que te irrita"} <= {t.title for t in themes}
+
+
 def test_models_match_migrations(pg_db):
     context = MigrationContext.configure(pg_db.connection())
 
     # Os índices trigram de busca existem só nas migrations, desde antes das Trends.
     diff = compare_metadata(context, Base.metadata)
-    assert [d for d in diff if "trend" in str(d)] == []
+    assert [d for d in diff if "_trgm" not in str(d)] == []
 
 
 def test_round_trip_keeps_existing_data(pg_db, alembic_at):
@@ -109,6 +121,8 @@ def test_round_trip_keeps_existing_data(pg_db, alembic_at):
     tables = set(inspect(pg_db.bind).get_table_names())
     assert tables.isdisjoint(TREND_TABLES)
     assert pg_db.scalar(select(Recorda.recorda_id)) == recorda_id
+    recorda_columns = {c["name"] for c in inspect(pg_db.bind).get_columns("recorda")}
+    assert "theme_id" not in recorda_columns
     assert pg_db.scalars(select(Notification.notification_id)).all() == [social_id]
     pg_db.rollback()
 

@@ -1,7 +1,7 @@
 """Trends: sorteio, página da Trend, respostas, curtidas e comentários.
 
 Todas as rotas respondem 404 enquanto TRENDS_ENABLED estiver desligado; o app
-esconde a área de Trends quando GET /trends/draw responde 404.
+esconde a área de Trends quando GET /trends/current responde 404.
 """
 
 from collections.abc import Callable, Iterator
@@ -21,9 +21,9 @@ from app.models import AppUser
 from app.schemas.comment import CommentCreate, CommentRead
 from app.schemas.recorda import RecordaLikeState
 from app.schemas.trend import (
+    CurrentTrend,
     TimelinePage,
     TrendDetail,
-    TrendRead,
     TrendResponseCreate,
     TrendResponsePage,
     TrendResponseRead,
@@ -95,14 +95,13 @@ def _run[T](call: Callable[[], T]) -> T:
 # ---------------------------------------------------------------- Trends
 
 
-@router.get("/draw", response_model=TrendRead)
-def draw_trend(
-    exclude: UUID | None = None,
+@router.get("/current", response_model=CurrentTrend)
+def get_current_trend(
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> TrendRead:
-    """Uma Trend ao acaso que o usuário ainda não respondeu ("Sortear outra")."""
-    return _run(lambda: trend_service.draw(db, current_user, exclude))
+) -> CurrentTrend:
+    """Trend da semana, a mesma para todos; é a apresentada no primeiro acesso."""
+    return _run(lambda: trend_service.get_current_trend(db, current_user))
 
 
 @router.get("/{trend_id}", response_model=TrendDetail)

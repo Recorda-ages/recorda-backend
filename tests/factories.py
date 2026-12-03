@@ -1,12 +1,13 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import httpx
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import security
-from app.core.time import now_utc
+from app.core.time import local_today, now_utc, week_start
 from app.db.seed_data import GENRE_NAMESPACE
 from app.models import (
     AppUser,
@@ -20,6 +21,7 @@ from app.models import (
     Trend,
     TrendResponse,
     TrendResponseItem,
+    TrendWeek,
     UserFavoriteArtist,
     UserFavoriteGenre,
 )
@@ -286,7 +288,11 @@ def deezer_stub(
     )
 
 
-def add_trend(db: Session, **fields) -> Trend:
+def add_trend(
+    db: Session, *, released: bool = True, week: date | None = None, **fields
+) -> Trend:
+    """Trend publicada: a primeira do teste é a da semana atual; as outras,
+    de semanas anteriores. Com released=False, fica na fila."""
     values = {
         "title": "3 álbuns que mudaram tudo",
         "prompt": "Os discos que mudaram o jeito como você ouve música.",
@@ -295,6 +301,14 @@ def add_trend(db: Session, **fields) -> Trend:
     }
     trend = Trend(**(values | fields))
     db.add(trend)
+    db.flush()
+    if released or week is not None:
+        if week is None:
+            oldest = db.scalar(select(func.min(TrendWeek.week_start)))
+            week = (
+                week_start(local_today()) if oldest is None else oldest - timedelta(7)
+            )
+        db.add(TrendWeek(week_start=week, trend_id=trend.trend_id))
     db.commit()
     db.refresh(trend)
     return trend

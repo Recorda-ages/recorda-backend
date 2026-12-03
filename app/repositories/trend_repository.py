@@ -1,7 +1,7 @@
 """Consultas de Trends, respostas, itens, curtidas e comentários."""
 
 from collections.abc import Collection
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import Select, case, exists, func, or_, select, tuple_
@@ -16,9 +16,14 @@ from app.models import (
     TrendResponseComment,
     TrendResponseItem,
     TrendResponseLike,
+    TrendWeek,
 )
 from app.models.follow import STATUS_ACCEPTED, Follow
-from app.repositories._query import only_active_users, only_live
+from app.repositories._query import (
+    insert_ignoring_conflicts,
+    only_active_users,
+    only_live,
+)
 from app.repositories.general_feed_repository import _is_accepted_follower_condition
 
 # ---------------------------------------------------------------- Trends
@@ -36,25 +41,75 @@ def get_trends(db: Session, trend_ids: Collection[UUID]) -> dict[UUID, Trend]:
     return {trend.trend_id: trend for trend in db.scalars(stmt)}
 
 
-def draw(
-    db: Session, *, exclude_ids: Collection[UUID], skip_answered_by: UUID | None
-) -> Trend | None:
-    """Uma Trend ativa ao acaso, fora de `exclude_ids` e das já respondidas."""
-    stmt = only_live(select(Trend), Trend)
-    if exclude_ids:
-        stmt = stmt.where(Trend.trend_id.not_in(exclude_ids))
-    if skip_answered_by is not None:
-        answered = (
-            select(TrendResponse.response_id)
-            .where(
-                TrendResponse.trend_id == Trend.trend_id,
-                TrendResponse.user_id == skip_answered_by,
-                TrendResponse.deleted_at.is_(None),
-            )
-            .exists()
+def next_queued_trend(db: Session) -> Trend | None:
+    """Próxima Trend da fila semanal.
+
+    Só entram Trends sem criador (as do time). Quando um usuário puder criar
+    Trends, elas ficam fora da fila até alguém escolhê-las para uma semana.
+    As nunca publicadas vêm primeiro, na ordem do cadastro; depois, a
+    publicada há mais tempo, para a fila não acabar.
+    """
+    last_week = (
+        select(TrendWeek.trend_id, func.max(TrendWeek.week_start).label("last_week"))
+        .group_by(TrendWeek.trend_id)
+        .subquery()
+    )
+    stmt = (
+        select(Trend)
+        .outerjoin(last_week, last_week.c.trend_id == Trend.trend_id)
+        .where(Trend.deleted_at.is_(None), Trend.creator_id.is_(None))
+        .order_by(
+            last_week.c.last_week.asc().nulls_first(),
+            Trend.created_at,
+            Trend.trend_id,
         )
-        stmt = stmt.where(~answered)
-    return db.scalars(stmt.order_by(func.random()).limit(1)).first()
+        .limit(1)
+    )
+    return db.scalars(stmt).first()
+
+
+def get_week_trend(db: Session, week_start: date) -> Trend | None:
+    stmt = (
+        select(Trend)
+        .join(TrendWeek, TrendWeek.trend_id == Trend.trend_id)
+        .where(TrendWeek.week_start == week_start)
+    )
+    return db.scalars(stmt).first()
+
+
+def assign_week(db: Session, week_start: date, trend_id: UUID) -> None:
+    """Publica a Trend na semana; se outra requisição publicou antes, mantém a dela."""
+    insert_ignoring_conflicts(
+        db, TrendWeek, {"week_start": week_start, "trend_id": trend_id}, ["week_start"]
+    )
+    db.flush()
+
+
+def get_released_trend(db: Session, trend_id: UUID, current_week: date) -> Trend | None:
+    """Trend ativa já publicada em alguma semana até a atual."""
+    released = (
+        select(TrendWeek.week_start)
+        .where(
+            TrendWeek.trend_id == Trend.trend_id, TrendWeek.week_start <= current_week
+        )
+        .exists()
+    )
+    stmt = select(Trend).where(
+        Trend.trend_id == trend_id, Trend.deleted_at.is_(None), released
+    )
+    return db.scalars(stmt).first()
+
+
+def first_weeks(db: Session, trend_ids: Collection[UUID]) -> dict[UUID, date]:
+    """Semana em que cada Trend foi publicada pela primeira vez."""
+    if not trend_ids:
+        return {}
+    stmt = (
+        select(TrendWeek.trend_id, func.min(TrendWeek.week_start))
+        .where(TrendWeek.trend_id.in_(trend_ids))
+        .group_by(TrendWeek.trend_id)
+    )
+    return dict(db.execute(stmt).all())
 
 
 # ------------------------------------------------------------- Respostas

@@ -133,6 +133,7 @@ def test_daily_route_returns_authenticated_users_memories(client, db):
                 "is_liked": False,
                 "likes_count": 0,
                 "mentioned_users": [],
+                "theme": None,
                 "comments_count": 0,
                 "formatted_time": "23:59",
             }

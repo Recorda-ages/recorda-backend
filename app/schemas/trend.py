@@ -1,6 +1,6 @@
 """Contratos das Trends, das respostas e do Feed com os dois tipos de post."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -22,6 +22,8 @@ class TrendRead(BaseModel):
     item_count: int
     scope_deezer_artist_id: str | None = None
     scope_artist_name: str | None = None
+    # Semana (segunda-feira) em que a Trend foi publicada pela primeira vez.
+    week_start: date | None = None
 
 
 class TrendResponseItemCreate(BaseModel):
@@ -73,6 +75,12 @@ class TrendDetail(TrendRead):
     responses_count: int
     my_response_id: UUID | None = None
     following_responses: list[TrendResponseRead]
+
+
+class CurrentTrend(TrendDetail):
+    """Trend da semana, a mesma para todos, inclusive no primeiro acesso."""
+
+    next_trend_at: datetime
 
 
 class TimelineItem(BaseModel):

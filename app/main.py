@@ -17,7 +17,9 @@ from app.api.routes import (
     metrics,
     music,
     notification,
+    push_device,
     recorda,
+    recorda_theme,
     report,
     retrospectives,
     trend,
@@ -65,6 +67,14 @@ tags_metadata = [
     {
         "name": "reports",
         "description": "Denúncias de conteúdo enviadas pelos usuários.",
+    },
+    {
+        "name": "push",
+        "description": "Registro do aparelho para notificações push.",
+    },
+    {
+        "name": "themes",
+        "description": "Tema do dia dos recordas, igual para todos os usuários.",
     },
     {
         "name": "trends",
@@ -117,6 +127,8 @@ app.include_router(report.router, prefix="/api/v1")
 app.include_router(calendar.router, prefix="/api/v1")
 app.include_router(calendar.user_calendar_router, prefix="/api/v1")
 app.include_router(retrospectives.router, prefix="/api/v1")
+app.include_router(recorda_theme.router, prefix="/api/v1")
+app.include_router(push_device.router, prefix="/api/v1")
 app.include_router(trend.router, prefix="/api/v1")
 app.include_router(trend.responses_router, prefix="/api/v1")
 app.include_router(trend.user_responses_router, prefix="/api/v1")

@@ -50,6 +50,7 @@ DIAGRAM = {
         "song_cover_url": (String, REQUIRED),
         "song_preview_url": (String, NULLABLE),
         "song_genre_name": (String, NULLABLE),
+        "theme_id": (Uuid, NULLABLE),
         "created_at": (DateTime, REQUIRED),
         "deleted_at": (DateTime, NULLABLE),
     },
@@ -115,6 +116,7 @@ PRIMARY_KEYS = {
 
 FOREIGN_KEYS = {
     ("recorda", "user_id"): "app_user.user_id",
+    ("recorda", "theme_id"): "recorda_theme.theme_id",
     ("recorda_comment", "user_id"): "app_user.user_id",
     ("recorda_comment", "recorda_id"): "recorda.recorda_id",
     ("report", "reporter_id"): "app_user.user_id",

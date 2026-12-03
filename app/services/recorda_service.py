@@ -26,7 +26,7 @@ from app.schemas.recorda import (
     RecordaDetail,
     RecordaUpdate,
 )
-from app.services import music_service, profile_service
+from app.services import music_service, profile_service, recorda_theme_service
 
 
 class NotRecordaOwnerError(Exception):
@@ -61,6 +61,12 @@ def create(
             status_code=422,
             detail="Marque apenas amigos ativos que podem ver esta Recorda.",
         )
+    try:
+        recorda_theme_service.validate_for_new_recorda(db, payload.theme_id)
+    except recorda_theme_service.InvalidRecordaThemeError as exc:
+        raise HTTPException(
+            status_code=422, detail="Este tema não é o tema de hoje."
+        ) from exc
     values = payload.model_dump(exclude={"mentioned_user_ids"})
     if not values["song_genre_name"] or not values["song_genre_name"].strip():
         values["song_genre_name"] = music_service.get_track_genre_name(
@@ -172,6 +178,7 @@ def get_by_id_for_viewer(
         ),
         song_genre_name=recorda.song_genre_name,
         created_at=recorda.created_at,
+        theme=recorda.theme,
         is_liked=is_liked,
         likes_count=likes_count,
         mentioned_users=[

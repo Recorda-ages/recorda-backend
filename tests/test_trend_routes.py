@@ -7,8 +7,8 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.core.time import now_utc
-from app.models import Notification, TrendResponse, TrendResponseItem
+from app.core.time import local_midnight_utc, local_today, now_utc, week_start
+from app.models import Notification, TrendResponse, TrendResponseItem, TrendWeek
 from app.models.app_user import STATUS_SUSPENDED
 from app.models.follow import STATUS_PENDING
 from app.models.notification import (
@@ -46,7 +46,7 @@ def _body(*ids, item_type="ALBUM", layout="LIST", **extra):
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        ("get", "/trends/draw"),
+        ("get", "/trends/current"),
         ("get", f"/trends/{uuid.uuid4()}"),
         ("get", f"/trend-responses/{uuid.uuid4()}"),
         ("get", f"/users/{uuid.uuid4()}/trend-responses"),
@@ -62,50 +62,72 @@ def test_routes_answer_404_while_trends_are_disabled(client, common_user, method
 
 
 def test_routes_require_authentication(client, trends_on):
-    assert client.get(f"{API}/trends/draw").status_code == 401
+    assert client.get(f"{API}/trends/current").status_code == 401
 
 
-# ----------------------------------------------------------------- Sorteio
+# ------------------------------------------------------- Trend da semana
 
 
-def test_draw_skips_answered_and_excluded_trends(client, db, common_user, trends_on):
-    answered = add_trend(db, title="Respondida")
-    excluded = add_trend(db, title="Excluída")
-    expected = add_trend(db, title="Sorteável")
-    add_trend(db, title="Apagada", deleted_at=now_utc())
-    add_trend_response(db, common_user, answered)
-
-    for _ in range(5):
-        response = client.get(
-            f"{API}/trends/draw",
-            params={"exclude": str(excluded.trend_id)},
-            headers=auth_headers(common_user),
-        )
-        assert response.status_code == 200
-        assert response.json()["trend_id"] == str(expected.trend_id)
-
-
-def test_draw_falls_back_when_everything_was_answered(
+def test_current_trend_fills_the_week_with_the_next_queued_one(
     client, db, common_user, trends_on
 ):
-    only = add_trend(db)
-    add_trend_response(db, common_user, only)
-
-    response = client.get(
-        f"{API}/trends/draw",
-        params={"exclude": str(only.trend_id)},
-        headers=auth_headers(common_user),
+    first = add_trend(db, released=False, title="Primeira da fila")
+    add_trend(db, released=False, title="Segunda da fila")
+    add_trend(
+        db, released=False, title="Criada por usuário", creator_id=common_user.user_id
     )
 
-    assert response.status_code == 200
-    assert response.json()["trend_id"] == str(only.trend_id)
+    responses = [
+        client.get(f"{API}/trends/current", headers=auth_headers(user)).json()
+        for user in (common_user, add_user(db, "newcomer"))
+    ]
+
+    monday = week_start(local_today())
+    assert [r["trend_id"] for r in responses] == [str(first.trend_id)] * 2
+    assert responses[0]["week_start"] == monday.isoformat()
+    assert responses[0]["my_response_id"] is None
+    next_monday = local_midnight_utc(monday + timedelta(days=7))
+    assert responses[0]["next_trend_at"].startswith(
+        next_monday.strftime("%Y-%m-%dT%H:%M")
+    )
+    assert db.scalars(select(TrendWeek.trend_id)).all() == [first.trend_id]
 
 
-def test_draw_without_trends_is_404(client, common_user, trends_on):
-    response = client.get(f"{API}/trends/draw", headers=auth_headers(common_user))
+def test_queue_reuses_the_oldest_trend_when_it_runs_out(
+    client, db, common_user, trends_on
+):
+    monday = week_start(local_today())
+    older = add_trend(db, week=monday - timedelta(days=14), title="Mais antiga")
+    add_trend(db, week=monday - timedelta(days=7), title="Semana passada")
+
+    response = client.get(f"{API}/trends/current", headers=auth_headers(common_user))
+
+    assert response.json()["trend_id"] == str(older.trend_id)
+    assert response.json()["week_start"] == (monday - timedelta(days=14)).isoformat()
+
+
+def test_current_trend_without_trends_is_404(client, common_user, trends_on):
+    response = client.get(f"{API}/trends/current", headers=auth_headers(common_user))
 
     assert response.status_code == 404
     assert response.json()["error"]["message"] == "Trend não encontrada."
+
+
+def test_queued_trends_are_invisible_until_released(client, db, common_user, trends_on):
+    add_trend(db)
+    queued = add_trend(db, released=False, title="Na fila")
+    headers = auth_headers(common_user)
+
+    assert (
+        client.get(f"{API}/trends/{queued.trend_id}", headers=headers).status_code
+        == 404
+    )
+    response = client.post(
+        f"{API}/trends/{queued.trend_id}/responses",
+        json=_body(1, 2, 3),
+        headers=headers,
+    )
+    assert response.status_code == 404
 
 
 # ---------------------------------------------------------- Página da Trend

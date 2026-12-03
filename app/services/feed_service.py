@@ -39,6 +39,7 @@ def _to_feed_item(row: Row) -> FeedItem:
         likes_count=row.likes_count,
         is_liked=row.is_liked,
         created_at=recorda.created_at,
+        theme=recorda.theme,
     )
 
 
