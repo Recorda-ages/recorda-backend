@@ -38,6 +38,10 @@ services:
       SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-User@1234}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@1234}
 
+      # Trends e push ficam desligados por padrão; ligue no .env para testar.
+      TRENDS_ENABLED: ${TRENDS_ENABLED:-false}
+      PUSH_ENABLED: ${PUSH_ENABLED:-false}
+
     depends_on:
       db:
         condition: service_healthy
