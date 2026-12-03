@@ -116,7 +116,7 @@ def ensure_current_week(db: Session) -> tuple[date, Trend]:
     return current_week, trend
 
 
-def get_current_trend(db: Session, viewer: AppUser) -> CurrentTrend:
+def get_current_trend(db: Session, viewer: AppUser | None) -> CurrentTrend:
     """A Trend da semana, a mesma para todos (é a do primeiro acesso também)."""
     current_week, trend = ensure_current_week(db)
     detail = get_trend_detail(db, trend.trend_id, viewer)
@@ -126,20 +126,28 @@ def get_current_trend(db: Session, viewer: AppUser) -> CurrentTrend:
     )
 
 
-def get_trend_detail(db: Session, trend_id: UUID, viewer: AppUser) -> TrendDetail:
+def get_trend_detail(
+    db: Session, trend_id: UUID, viewer: AppUser | None
+) -> TrendDetail:
+    """Página da Trend. Visitante (viewer None) vê só a definição e a contagem."""
     trend = _get_trend(db, trend_id)
+    first_week = repository.first_weeks(db, [trend.trend_id]).get(trend.trend_id)
+    detail = TrendDetail(
+        **to_trend_read(trend, first_week).model_dump(),
+        responses_count=repository.count_responses(db, trend_id),
+        my_response_id=None,
+        following_responses=[],
+    )
+    if viewer is None:
+        return detail
     query = repository.responses_query(
         viewer.user_id, trend_id=trend_id, following_only=True
     ).limit(FOLLOWING_PREVIEW_LIMIT)
-    first_week = repository.first_weeks(db, [trend.trend_id]).get(trend.trend_id)
-    return TrendDetail(
-        **to_trend_read(trend, first_week).model_dump(),
-        responses_count=repository.count_responses(db, trend_id),
-        my_response_id=repository.get_live_response_id(
-            db, user_id=viewer.user_id, trend_id=trend_id
-        ),
-        following_responses=hydrate(db, db.execute(query).all(), viewer.user_id),
+    detail.my_response_id = repository.get_live_response_id(
+        db, user_id=viewer.user_id, trend_id=trend_id
     )
+    detail.following_responses = hydrate(db, db.execute(query).all(), viewer.user_id)
+    return detail
 
 
 def list_trend_responses(

@@ -34,6 +34,20 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: Session = Depends(get_db),
+) -> AppUser | None:
+    """The authenticated user, or None for a visitor without a token.
+
+    A token that is sent but invalid or expired still answers 401, so the app learns
+    its session ended instead of silently seeing the visitor version of the screen.
+    """
+    if credentials is None:
+        return None
+    return get_current_user(credentials, db)
+
+
 def get_current_admin_user(
     current_user: Annotated[AppUser, Depends(get_current_user)],
 ) -> AppUser:

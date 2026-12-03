@@ -50,5 +50,6 @@ class MusicPreferencesCreate(BaseModel):
 class MusicPreferencesRead(BaseModel):
     genres: list[MusicItem]
     artists: list[MusicItem]
-    favorite_track: FavoriteTrack
+    # Nulo só com allow_incomplete=true (conta sem música favorita).
+    favorite_track: FavoriteTrack | None
     onboarding_completed: bool

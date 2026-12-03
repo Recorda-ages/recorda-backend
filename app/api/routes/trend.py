@@ -13,7 +13,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_current_user
 from app.core.config import settings
 from app.core.http import get_deezer_client
 from app.db.session import get_db
@@ -97,10 +97,14 @@ def _run[T](call: Callable[[], T]) -> T:
 
 @router.get("/current", response_model=CurrentTrend)
 def get_current_trend(
-    current_user: AppUser = Depends(get_current_user),
+    current_user: AppUser | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ) -> CurrentTrend:
-    """Trend da semana, a mesma para todos; é a apresentada no primeiro acesso."""
+    """Trend da semana, a mesma para todos; é a apresentada no primeiro acesso.
+
+    Aberta a visitantes (onboarding antes do cadastro): sem token, a resposta vem
+    sem resposta própria e sem respostas de quem a pessoa segue.
+    """
     return _run(lambda: trend_service.get_current_trend(db, current_user))
 
 

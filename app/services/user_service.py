@@ -109,6 +109,11 @@ def create(db: Session, payload: UserCreate, *, language: str | None = None) -> 
     return user_repository.create(db, user)
 
 
+def is_username_available(db: Session, username: str) -> bool:
+    """Mesma regra do cadastro: o @ de contas apagadas também fica reservado."""
+    return user_repository.get_by_username(db, username, include_deleted=True) is None
+
+
 def ensure_unique_credentials(
     db: Session, username: str | None, email: str | None
 ) -> None:
