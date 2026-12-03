@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -13,6 +13,8 @@ from app.schemas.auth import (
     ResetPasswordRequest,
     ResetPasswordResponse,
     UserBasicResponse,
+    UsernameAvailability,
+    validate_username,
 )
 from app.services import auth_service, user_service
 
@@ -35,6 +37,26 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> LoginRe
         return auth_service.register(db, payload)
     except user_service.UserAlreadyExistsError as exc:
         raise user_already_exists_error(exc) from exc
+
+
+@router.get("/username-available", response_model=UsernameAvailability)
+def username_available(
+    username: str = Query(..., min_length=1, max_length=255),
+    db: Session = Depends(get_db),
+) -> UsernameAvailability:
+    """Se o @ pode ser usado no cadastro, com a mesma normalização do register.
+
+    Pública, para a escolha do @ antes da conta existir. A resposta final continua
+    sendo a do POST /auth/register (409 se alguém pegar o @ nesse meio tempo).
+    """
+    try:
+        normalized = validate_username(username)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return UsernameAvailability(
+        username=normalized,
+        available=user_service.is_username_available(db, normalized),
+    )
 
 
 @router.post("/reset-password", response_model=ResetPasswordResponse)
