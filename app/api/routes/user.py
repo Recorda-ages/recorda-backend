@@ -84,11 +84,20 @@ def suggest_users(
 
 @router.get("/me/profile", response_model=ProfileRead)
 def get_own_profile(
+    allow_incomplete: bool = Query(
+        default=False,
+        description=(
+            "Responde também para contas sem música favorita, com o campo nulo "
+            "(app com o onboarding novo). Sem ele, essas contas dão 409/404 como antes."
+        ),
+    ),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProfileRead:
     try:
-        return profile_service.build_profile(db, current_user, current_user)
+        return profile_service.build_profile(
+            db, current_user, current_user, allow_incomplete=allow_incomplete
+        )
     except profile_service.IncompleteProfileError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -212,13 +221,22 @@ def get_profile_grid(
 @router.get("/{user_id}/profile", response_model=ProfileRead)
 def get_user_profile(
     user_id: UUID,
+    allow_incomplete: bool = Query(
+        default=False,
+        description=(
+            "Responde também para contas sem música favorita, com o campo nulo "
+            "(app com o onboarding novo). Sem ele, essas contas dão 409/404 como antes."
+        ),
+    ),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProfileRead:
     """Cabeçalho do perfil de outro usuário, respeitando a privacidade (D-06)."""
     try:
         owner = profile_service.get_active_owner(db, user_id)
-        return profile_service.build_profile(db, owner, current_user)
+        return profile_service.build_profile(
+            db, owner, current_user, allow_incomplete=allow_incomplete
+        )
     except UserNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -238,11 +256,20 @@ def get_user_profile(
 
 @router.get("/me/music-preferences", response_model=MusicPreferencesRead)
 def list_music_preferences(
+    allow_incomplete: bool = Query(
+        default=False,
+        description=(
+            "Responde também para contas sem música favorita, com o campo nulo "
+            "(app com o onboarding novo). Sem ele, essas contas dão 409/404 como antes."
+        ),
+    ),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MusicPreferencesRead:
     try:
-        return music_preference_service.read_music_preference(db, current_user)
+        return music_preference_service.read_music_preference(
+            db, current_user, allow_incomplete=allow_incomplete
+        )
     except music_preference_service.IncompleteMusicPreferencesError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

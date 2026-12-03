@@ -152,11 +152,15 @@ def _to_publication_day(value: datetime) -> date:
 # ---------------------------------------------------------------------------
 
 
-def build_profile(db: Session, owner: AppUser, viewer: AppUser) -> ProfileRead:
+def build_profile(
+    db: Session, owner: AppUser, viewer: AppUser, *, allow_incomplete: bool = False
+) -> ProfileRead:
     """Cabeçalho do perfil de `owner` visto por `viewer`.
 
     Identidade, música favorita e streak são sempre visíveis; os contadores
-    só aparecem para quem pode ver o conteúdo (D-06).
+    só aparecem para quem pode ver o conteúdo (D-06). Sem música favorita, o
+    perfil só é montado com `allow_incomplete` (app com o onboarding novo); os
+    apps antigos esperam a música e continuam recebendo IncompleteProfileError.
     """
 
     can_view = can_view_content(db, owner, viewer)
@@ -168,7 +172,7 @@ def build_profile(db: Session, owner: AppUser, viewer: AppUser) -> ProfileRead:
         profile_picture_url=owner.profile_picture_url,
         is_private=owner.is_private,
         counts=_build_counts(db, owner.user_id) if can_view else None,
-        favorite_song=_build_favorite_song(owner),
+        favorite_song=_build_favorite_song(owner, allow_incomplete=allow_incomplete),
         streak=build_streak(db, owner.user_id),
         relationship=_build_relationship(db, owner, viewer),
         can_view_content=can_view,
@@ -201,13 +205,17 @@ def _build_counts(db: Session, user_id: UUID) -> ProfileCounts:
     )
 
 
-def _build_favorite_song(user: AppUser) -> ProfileFavoriteSong:
+def _build_favorite_song(
+    user: AppUser, *, allow_incomplete: bool = False
+) -> ProfileFavoriteSong | None:
     if (
         user.fav_song_deezer_track_id is None
         or user.fav_song_title is None
         or user.fav_song_artist_name is None
         or user.fav_song_cover_url is None
     ):
+        if allow_incomplete:
+            return None
         raise IncompleteProfileError
     return ProfileFavoriteSong(
         deezer_track_id=user.fav_song_deezer_track_id,

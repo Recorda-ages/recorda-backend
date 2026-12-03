@@ -62,7 +62,9 @@ def test_routes_answer_404_while_trends_are_disabled(client, common_user, method
 
 
 def test_routes_require_authentication(client, trends_on):
-    assert client.get(f"{API}/trends/current").status_code == 401
+    # Só a Trend da semana é aberta a visitantes (onboarding antes do cadastro).
+    assert client.get(f"{API}/trends/{uuid.uuid4()}").status_code == 401
+    assert client.get(f"{API}/feed/timeline").status_code == 401
 
 
 # ------------------------------------------------------- Trend da semana

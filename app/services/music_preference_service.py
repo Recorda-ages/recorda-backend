@@ -125,14 +125,25 @@ def _read_tastes(db: Session, user: AppUser) -> tuple[list[MusicItem], list[Musi
     return genres, artists
 
 
-def read_music_preference(db: Session, user: AppUser) -> MusicPreferencesRead:
+def read_music_preference(
+    db: Session, user: AppUser, *, allow_incomplete: bool = False
+) -> MusicPreferencesRead:
+    """Gostos do usuário. Sem música favorita, só responde com `allow_incomplete`."""
     if (
         not user.fav_song_deezer_track_id
         or not user.fav_song_title
         or not user.fav_song_artist_name
         or user.fav_song_cover_url is None
     ):
-        raise IncompleteMusicPreferencesError
+        if not allow_incomplete:
+            raise IncompleteMusicPreferencesError
+        genres, artists = _read_tastes(db, user)
+        return MusicPreferencesRead(
+            genres=genres,
+            artists=artists,
+            favorite_track=None,
+            onboarding_completed=user.onboarding_completed,
+        )
 
     genres, artists = _read_tastes(db, user)
 

@@ -40,7 +40,8 @@ class ProfileRead(BaseModel):
     profile_picture_url: str | None
     is_private: bool
     counts: ProfileCounts | None  # None: perfil privado na #109
-    favorite_song: ProfileFavoriteSong
+    # Nulo só com allow_incomplete=true (conta criada pelo onboarding novo, sem música).
+    favorite_song: ProfileFavoriteSong | None
     streak: ProfileStreak | None  # null até a #113
     relationship: ProfileRelationship
     can_view_content: bool

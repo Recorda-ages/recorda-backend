@@ -70,6 +70,13 @@ class RegisterRequest(BaseModel):
         return validate_email(value)
 
 
+class UsernameAvailability(BaseModel):
+    """Resposta de GET /auth/username-available, usada na escolha do @ no cadastro."""
+
+    username: str
+    available: bool
+
+
 class ResetPasswordRequest(BaseModel):
     email: str
     new_password: str = Field(..., min_length=MINIMUM_PASSWORD_LENGTH)
