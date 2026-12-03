@@ -21,6 +21,16 @@ services:
       timeout: 5s
       retries: 3
 
+  # Envia os pushes agendados (tema do dia e Trend da semana). Só envia com
+  # PUSH_ENABLED=true; as migrations continuam a cargo do serviço api.
+  scheduler:
+    image: ghcr.io/recorda-ages/recorda-backend:latest
+    restart: always
+    env_file: .env.prod
+    command: ["python", "-m", "app.jobs.push_scheduler"]
+    depends_on:
+      - api
+
   caddy:
     image: caddy:2
     restart: always

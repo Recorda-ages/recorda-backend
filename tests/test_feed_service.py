@@ -32,6 +32,7 @@ def _make_row(**overrides):
         song_cover_url="https://example.com/cover.jpg",
         song_preview_url="https://cdns-preview.deezer.com/p.mp3",
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        theme=None,
     )
     row = SimpleNamespace(
         Recorda=recorda,
@@ -143,6 +144,7 @@ class TestGetFollowingFeed:
                     song_cover_url="c",
                     song_preview_url=None,
                     created_at=datetime(2026, 1, day, tzinfo=UTC),
+                    theme=None,
                 )
             )
             for day in (3, 2, 1)  # created_at decrescente, como o ORDER BY real

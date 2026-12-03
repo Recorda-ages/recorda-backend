@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.music_preview import public_preview_url
+from app.schemas.recorda_theme import RecordaThemeRead
 
 MediaType = Literal["PHOTO", "VIDEO"]
 
@@ -20,6 +21,8 @@ class RecordaCreate(BaseModel):
     song_preview_url: str | None = None
     song_genre_name: str | None = None
     mentioned_user_ids: list[UUID] = Field(default_factory=list, max_length=20)
+    # Tema do dia; o app envia nulo quando o usuário desmarca.
+    theme_id: UUID | None = None
 
 
 class RecordaUpdate(BaseModel):
@@ -46,6 +49,7 @@ class RecordaRead(BaseModel):
     song_preview_url: str | None
     song_genre_name: str | None
     created_at: datetime
+    theme: RecordaThemeRead | None = None
 
     @model_validator(mode="after")
     def _serve_preview_through_api(self) -> "RecordaRead":
@@ -80,6 +84,7 @@ class RecordaDetail(BaseModel):
     is_liked: bool
     likes_count: int
     mentioned_users: list[RecordaAuthor] = Field(default_factory=list)
+    theme: RecordaThemeRead | None = None
 
 
 class RecordaGridItem(BaseModel):

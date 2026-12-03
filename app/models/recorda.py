@@ -12,7 +12,7 @@ from sqlalchemy import (
     desc,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.time import now_utc
 from app.db.session import Base
@@ -29,6 +29,7 @@ class Recorda(Base):
         ),
         Index("ix_recorda_user_id_created_at", "user_id", desc("created_at")),
         Index("ix_recorda_deezer_track_id", "deezer_track_id"),
+        Index("ix_recorda_theme_id", "theme_id"),
     )
 
     recorda_id: Mapped[uuid.UUID] = mapped_column(
@@ -46,6 +47,10 @@ class Recorda(Base):
     song_cover_url: Mapped[str] = mapped_column(String, nullable=False)
     song_preview_url: Mapped[str | None] = mapped_column(String, nullable=True)
     song_genre_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Tema do dia escolhido na publicação; nulo quando o usuário desmarca.
+    theme_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("recorda_theme.theme_id"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -54,4 +59,9 @@ class Recorda(Base):
     )
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+    # selectin: uma consulta extra por lote, só quando há temas a carregar.
+    theme: Mapped["RecordaTheme | None"] = relationship(  # noqa: F821
+        lazy="selectin", viewonly=True
     )

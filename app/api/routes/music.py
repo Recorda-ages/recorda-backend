@@ -3,7 +3,13 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.deps import get_current_user
 from app.core.http import get_deezer_client
-from app.schemas.music import ArtistRead, GenreRead, TrackPreviewRead, TrackRead
+from app.schemas.music import (
+    AlbumRead,
+    ArtistRead,
+    GenreRead,
+    TrackPreviewRead,
+    TrackRead,
+)
 from app.services import music_service
 
 router = APIRouter(prefix="/music", tags=["music"])
@@ -23,6 +29,17 @@ def search_artists(
     if not stripped:
         return []
     return music_service.search_artists(client, stripped)
+
+
+@router.get("/albums/search", response_model=list[AlbumRead])
+def search_albums(
+    q: str = Query(min_length=1),
+    client: httpx.Client = Depends(get_deezer_client),
+) -> list[AlbumRead]:
+    stripped = q.strip()
+    if not stripped:
+        return []
+    return music_service.search_albums(client, stripped)
 
 
 @router.get("/artists/popular", response_model=list[ArtistRead])
