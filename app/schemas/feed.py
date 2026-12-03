@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.recorda_theme import RecordaThemeRead
+
 
 class FeedAuthor(BaseModel):
     # Dados do autor da Recorda que aparecem no card do feed.
@@ -46,6 +48,7 @@ class FeedItem(BaseModel):
     created_at: datetime
 
     mentioned_users: list[FeedMention] = []
+    theme: RecordaThemeRead | None = None
 
 
 class FeedPage(BaseModel):

@@ -109,6 +109,7 @@ def get_daily_memories(
                     song_genre_name=recorda.song_genre_name,
                     created_at=created_at,
                     formatted_time=to_local(created_at).strftime("%H:%M"),
+                    theme=recorda.theme,
                     likes_count=likes_count,
                     is_liked=is_liked,
                     comments_count=comments.get(recorda.recorda_id, 0),

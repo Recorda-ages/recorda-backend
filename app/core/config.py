@@ -24,6 +24,16 @@ class Settings(BaseSettings):
     seed_admin_password: str = "Admin@1234"
     deezer_base_url: str = "https://api.deezer.com"
     deezer_timeout_seconds: float = 5.0
+    # Liga as rotas de Trends. Desligado, elas respondem 404 e o app esconde a área.
+    trends_enabled: bool = False
+    # Push (Expo). O scheduler só envia com PUSH_ENABLED ligado.
+    push_enabled: bool = False
+    expo_push_url: str = "https://exp.host/--/api/v2/push/send"
+    expo_access_token: str | None = None
+    daily_theme_push_hour: int = 9
+    weekly_trend_push_hour: int = 10
+    # Fora desta hora (São Paulo) nada é enviado, mesmo atrasado.
+    push_quiet_hour: int = 21
 
 
 settings = Settings()

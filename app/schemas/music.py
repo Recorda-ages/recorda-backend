@@ -15,6 +15,13 @@ class ArtistRead(BaseModel):
     picture_url: str | None
 
 
+class AlbumRead(BaseModel):
+    id: int
+    title: str
+    artist: str
+    cover_url: str | None
+
+
 class TrackPreviewRead(BaseModel):
     """A freshly issued Deezer preview link (Deezer links expire ~15 minutes after issue)."""
 

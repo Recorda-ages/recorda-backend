@@ -12,6 +12,9 @@ NotificationType = Literal[
     "COMMENT",
     "MENTION",
     "CONTENT_REMOVED",
+    "TREND_RESPONSE",
+    "TREND_LIKE",
+    "TREND_COMMENT",
 ]
 
 
@@ -39,6 +42,10 @@ class NotificationItem(BaseModel):
     recorda_media_url: str | None = None
     recorda_media_type: Literal["PHOTO", "VIDEO"] | None = None
     recorda_song_cover_url: str | None = None
+    # Só nos tipos TREND_*, que exigem include_trends=true.
+    trend_response_id: UUID | None = None
+    trend_title: str | None = None
+    trend_image_url: str | None = None
 
 
 class NotificationPage(BaseModel):

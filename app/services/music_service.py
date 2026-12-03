@@ -3,17 +3,19 @@
 import re
 import time
 import unicodedata
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 from fastapi import HTTPException
 
-from app.schemas.music import ArtistRead, GenreRead, TrackRead
+from app.schemas.music import AlbumRead, ArtistRead, GenreRead, TrackRead
 
 MUSIC_UNAVAILABLE_MESSAGE = "Serviço de música indisponível"
 
 ARTIST_SEARCH_FETCH_LIMIT = 50
 ARTIST_SEARCH_RESULT_LIMIT = 25
+ALBUM_SEARCH_RESULT_LIMIT = 25
 ARTIST_POPULAR_LIMIT = 25
 TRACK_POPULAR_LIMIT = 25
 
@@ -98,6 +100,106 @@ def search_artists(client: httpx.Client, q: str) -> list[ArtistRead]:
         )
         for a in ranked
     ]
+
+
+def search_albums(client: httpx.Client, q: str) -> list[AlbumRead]:
+    data = _get_data(
+        client, "/search/album", params={"q": q, "limit": ALBUM_SEARCH_RESULT_LIMIT}
+    )
+    albums = _unique_by(data, lambda a: a.get("id"))[:ALBUM_SEARCH_RESULT_LIMIT]
+    return [
+        AlbumRead(
+            id=a["id"],
+            title=a["title"],
+            artist=(a.get("artist") or {}).get("name", ""),
+            cover_url=a.get("cover_medium") or a.get("cover"),
+        )
+        for a in albums
+        if a.get("id") and a.get("title")
+    ]
+
+
+class MusicUnavailableError(Exception):
+    """O Deezer não respondeu."""
+
+
+class MusicItemNotFoundError(Exception):
+    """O Deezer não conhece o item pedido."""
+
+
+@dataclass(frozen=True)
+class ItemSnapshot:
+    """Cópia do item no momento da publicação, para o card não depender do Deezer."""
+
+    title: str
+    subtitle: str | None
+    image_url: str
+    artist_ids: frozenset[str]
+
+
+_ITEM_PATHS = {"ALBUM": "/album", "ARTIST": "/artist", "TRACK": "/track"}
+
+
+def get_item_snapshot(
+    client: httpx.Client, item_type: str, deezer_id: str
+) -> ItemSnapshot:
+    """Busca um álbum, artista ou música no Deezer e devolve o que o card exibe."""
+    try:
+        body = _get_json(client, f"{_ITEM_PATHS[item_type]}/{deezer_id}")
+    except (httpx.HTTPError, ValueError) as err:
+        raise MusicUnavailableError from err
+    # Ids desconhecidos voltam com status 200 e um corpo "error".
+    if "error" in body or not body.get("id"):
+        raise MusicItemNotFoundError
+
+    if item_type == "ARTIST":
+        title = body.get("name")
+        return _snapshot(
+            title,
+            None,
+            _first(body, "picture_xl", "picture_big", "picture_medium", "picture"),
+            {body.get("id")},
+        )
+
+    artist = body.get("artist") if isinstance(body.get("artist"), dict) else {}
+    artist_name = artist.get("name") or None
+    contributors = body.get("contributors")
+    artist_ids = {artist.get("id")}
+    if isinstance(contributors, list):
+        artist_ids |= {c.get("id") for c in contributors if isinstance(c, dict)}
+
+    if item_type == "ALBUM":
+        year = str(body.get("release_date") or "")[:4]
+        subtitle = " · ".join(part for part in (artist_name, year) if part) or None
+        return _snapshot(
+            body.get("title"),
+            subtitle,
+            _first(body, "cover_xl", "cover_big", "cover_medium", "cover"),
+            artist_ids,
+        )
+
+    album = body.get("album") if isinstance(body.get("album"), dict) else {}
+    return _snapshot(
+        body.get("title"),
+        artist_name,
+        _first(album, "cover_xl", "cover_big", "cover_medium", "cover"),
+        artist_ids,
+    )
+
+
+def _first(data: dict[str, Any], *keys: str) -> str | None:
+    return next((data[key] for key in keys if data.get(key)), None)
+
+
+def _snapshot(title, subtitle, image_url, artist_ids) -> ItemSnapshot:
+    if not isinstance(title, str) or not title.strip():
+        raise MusicItemNotFoundError
+    return ItemSnapshot(
+        title=title.strip(),
+        subtitle=subtitle,
+        image_url=image_url or "",
+        artist_ids=frozenset(str(i) for i in artist_ids if i is not None),
+    )
 
 
 def get_popular_artists(client: httpx.Client) -> list[ArtistRead]:

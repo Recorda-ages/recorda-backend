@@ -27,6 +27,13 @@ TYPE_LIKE = "LIKE"
 TYPE_COMMENT = "COMMENT"
 TYPE_MENTION = "MENTION"
 TYPE_CONTENT_REMOVED = "CONTENT_REMOVED"
+TYPE_TREND_RESPONSE = "TREND_RESPONSE"
+TYPE_TREND_LIKE = "TREND_LIKE"
+TYPE_TREND_COMMENT = "TREND_COMMENT"
+
+# Versões antigas do app não sabem exibir estes tipos: só aparecem com
+# include_trends=true em GET /notifications.
+TREND_NOTIFICATION_TYPES = (TYPE_TREND_RESPONSE, TYPE_TREND_LIKE, TYPE_TREND_COMMENT)
 
 NOTIFICATION_TYPES = (
     TYPE_FOLLOW_REQUEST,
@@ -36,6 +43,7 @@ NOTIFICATION_TYPES = (
     TYPE_COMMENT,
     TYPE_MENTION,
     TYPE_CONTENT_REMOVED,
+    *TREND_NOTIFICATION_TYPES,
 )
 
 _TYPE_LIST = ", ".join(f"'{value}'" for value in NOTIFICATION_TYPES)
@@ -71,6 +79,11 @@ class Notification(Base):
     comment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     follow_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("follow.follow_id", ondelete="SET NULL"), nullable=True
+    )
+    trend_response_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("trend_response.response_id", ondelete="SET NULL"),
+        nullable=True,
     )
     moderation_action_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("moderation_action.action_id"), nullable=True

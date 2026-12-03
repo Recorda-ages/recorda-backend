@@ -41,6 +41,7 @@ def _make_row(day: int = 1):
         song_cover_url="https://example.com/cover.jpg",
         song_preview_url=None,
         created_at=datetime(2026, 1, day, tzinfo=UTC),
+        theme=None,
     )
     return SimpleNamespace(
         Recorda=recorda,

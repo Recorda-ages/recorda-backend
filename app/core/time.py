@@ -31,3 +31,18 @@ def local_year_bounds(year: int) -> tuple[datetime, datetime]:
     start = datetime.combine(date(year, 1, 1), time.min, tzinfo=SAO_PAULO)
     end = datetime.combine(date(year + 1, 1, 1), time.min, tzinfo=SAO_PAULO)
     return start.astimezone(UTC), end.astimezone(UTC)
+
+
+def local_today() -> date:
+    """Dia corrente em São Paulo."""
+    return to_local(now_utc()).date()
+
+
+def week_start(day: date) -> date:
+    """Segunda-feira da semana de `day`."""
+    return day - timedelta(days=day.weekday())
+
+
+def local_midnight_utc(day: date) -> datetime:
+    """Meia-noite de `day` em São Paulo, em UTC."""
+    return datetime.combine(day, time.min, tzinfo=SAO_PAULO).astimezone(UTC)

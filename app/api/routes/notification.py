@@ -16,12 +16,20 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 def list_notifications(
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
+    include_trends: bool = Query(
+        default=False,
+        description="Inclui as notificações de Trends (app com suporte a Trends).",
+    ),
     current_user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NotificationPage:
     """Notificações do usuário autenticado, da mais recente para a mais antiga."""
     return notification_service.list_notifications(
-        db, current_user.user_id, limit=limit, offset=offset
+        db,
+        current_user.user_id,
+        limit=limit,
+        offset=offset,
+        include_trends=include_trends,
     )
 
 
