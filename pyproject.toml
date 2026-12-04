@@ -9,6 +9,9 @@ description = "Backend FastAPI do projeto Recorda (API em camadas Route -> Servi
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.141.1",
+    # FastAPI >= 0.142 chama opentelemetry._logs.get_logger com argumentos posicionais,
+    # que a 1.46 deixou de aceitar: sem este teto toda rota quebra com TypeError.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.52.3",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.15.0",

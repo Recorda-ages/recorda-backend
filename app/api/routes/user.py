@@ -14,7 +14,12 @@ from app.schemas.music_preference import (
     MusicPreferencesCreate,
     MusicPreferencesRead,
 )
-from app.schemas.profile import ProfileMusicTastes, ProfileRead
+from app.schemas.profile import (
+    ProfileCover,
+    ProfileCoverUpdate,
+    ProfileMusicTastes,
+    ProfileRead,
+)
 from app.schemas.recorda import RecordaGridPage
 from app.schemas.settings import UserSettings, UserSettingsResult, UserSettingsUpdate
 from app.schemas.user import (
@@ -34,6 +39,7 @@ from app.services import (
     follow_service,
     media_service,
     music_preference_service,
+    profile_cover_service,
     profile_grid_service,
     profile_service,
     settings_service,
@@ -138,6 +144,49 @@ async def update_own_avatar(
 
     try:
         return user_service.update_avatar(db, current_user, content)
+    except media_service.UnsupportedMediaTypeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Envie uma imagem JPG, PNG ou WEBP.",
+        ) from exc
+    except media_service.MediaTooLargeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Arquivo excede o tamanho máximo permitido",
+        ) from exc
+    except media_service.MediaStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Falha ao armazenar a mídia. Tente novamente.",
+        ) from exc
+
+
+@router.put("/me/cover", response_model=ProfileCover)
+def update_own_cover(
+    payload: ProfileCoverUpdate,
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProfileCover:
+    """Capa automática ou de 1 a 4 imagens das músicas (CDN do Deezer)."""
+    try:
+        return profile_cover_service.update(db, current_user, payload)
+    except profile_cover_service.InvalidCoverError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Escolha de 1 a 4 imagens diferentes das suas músicas.",
+        ) from exc
+
+
+@router.put("/me/cover/photo", response_model=ProfileCover)
+async def update_own_cover_photo(
+    file: UploadFile,
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProfileCover:
+    content = await file.read()
+
+    try:
+        return profile_cover_service.update_photo(db, current_user, content)
     except media_service.UnsupportedMediaTypeError as exc:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,

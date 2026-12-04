@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -24,11 +25,19 @@ STATUS_SUSPENDED = "SUSPENDED"
 DEFAULT_LANGUAGE = "pt-BR"
 
 
+COVER_MODE_AUTO = "AUTO"
+COVER_MODE_MUSIC = "MUSIC"
+COVER_MODE_PHOTO = "PHOTO"
+
+
 class AppUser(Base):
     __tablename__ = "app_user"
     __table_args__ = (
         CheckConstraint("role IN ('USER', 'ADMIN')", name="ck_app_user_role"),
         CheckConstraint("status IN ('ACTIVE', 'SUSPENDED')", name="ck_app_user_status"),
+        CheckConstraint(
+            "cover_mode IN ('AUTO', 'MUSIC', 'PHOTO')", name="ck_app_user_cover_mode"
+        ),
         Index("uq_app_user_username_lower", func.lower(text("username")), unique=True),
     )
 
@@ -60,6 +69,14 @@ class AppUser(Base):
     fav_song_artist_name: Mapped[str | None] = mapped_column(String, nullable=True)
     fav_song_cover_url: Mapped[str | None] = mapped_column(String, nullable=True)
     fav_song_preview_url: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Capa do perfil. AUTO: o app monta com a música do perfil (padrão).
+    # MUSIC: até 4 imagens escolhidas pela pessoa entre as suas músicas.
+    # PHOTO: uma foto enviada pela pessoa.
+    cover_mode: Mapped[str] = mapped_column(
+        String, nullable=False, default=COVER_MODE_AUTO, server_default=COVER_MODE_AUTO
+    )
+    cover_image_urls: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    cover_photo_url: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

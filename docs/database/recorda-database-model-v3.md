@@ -37,6 +37,7 @@
 | `app_user` | `password_hash` | Hash de senha PBKDF2 para autenticação via JWT próprio (ADR 0001). |
 | `app_user` | `status` (`ACTIVE` / `SUSPENDED`) | D57 |
 | `app_user` | `fav_song_deezer_track_id`, `fav_song_title`, `fav_song_artist_name`, `fav_song_cover_url`, `fav_song_preview_url` | D15 (anuláveis na criação, preenchidos no onboarding — ADR 0001). |
+| `app_user` | `cover_mode` (`AUTO` / `MUSIC` / `PHOTO`), `cover_image_urls`, `cover_photo_url` | Capa do perfil escolhida pela pessoa. Migration `0020_profile_cover`. |
 | `recorda` | `deezer_track_id`, `song_title`, `song_artist_name`, `song_cover_url`, `song_preview_url` | D1, D5 (`song_cover_url` aceita `''` se a faixa não tiver capa — ADR 0001). |
 | `recorda` | `song_genre_name` (anulável) | Snapshot do gênero para o cálculo de preferências sem chamada síncrona ao Deezer. Migration `0010_recorda_song_genre_name` (#146). |
 | `recorda_comment` | `deleted_at` | D52 |
@@ -104,6 +105,9 @@ Conta + perfil + preferências 1:1 do onboarding. A tabela mais referenciada do 
 | fav_song_artist_name | VARCHAR | — | Sim | artista principal |
 | fav_song_cover_url | VARCHAR | — | Sim | capa (aceita `''` quando ausente — ADR 0001) |
 | fav_song_preview_url | VARCHAR | — | Sim | prévia de áudio, quando o Deezer fornece |
+| cover_mode | VARCHAR | `'AUTO'` | Não | capa do perfil: `AUTO` (montada pelo app), `MUSIC` ou `PHOTO` |
+| cover_image_urls | JSON | — | Sim | `MUSIC`: 1 a 4 imagens das músicas da pessoa (CDN do Deezer), em ordem |
+| cover_photo_url | VARCHAR | — | Sim | `PHOTO`: URL da foto enviada |
 | created_at | TIMESTAMPTZ | — | Não | criação da conta |
 | updated_at | TIMESTAMPTZ | — | Não | última alteração do perfil |
 | deleted_at | TIMESTAMPTZ | — | Sim | soft delete: nulo = conta ativa |
@@ -496,6 +500,9 @@ erDiagram
         varchar fav_song_artist_name
         varchar fav_song_cover_url
         varchar fav_song_preview_url
+        varchar cover_mode
+        json cover_image_urls
+        varchar cover_photo_url
         timestamptz created_at
         timestamptz updated_at
         timestamptz deleted_at

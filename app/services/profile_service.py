@@ -19,7 +19,7 @@ from app.schemas.profile import (
     ProfileRelationship,
     ProfileStreak,
 )
-from app.services import music_preference_service
+from app.services import music_preference_service, profile_cover_service
 
 FOLLOW_STATUS_MAP = {
     STATUS_ACCEPTED: "seguindo",
@@ -176,6 +176,7 @@ def build_profile(
         streak=build_streak(db, owner.user_id),
         relationship=_build_relationship(db, owner, viewer),
         can_view_content=can_view,
+        cover=profile_cover_service.read(owner),
     )
 
 
