@@ -154,5 +154,6 @@ def test_round_trip_keeps_existing_data(pg_db, alembic_at):
 
     alembic_at("upgrade", "head")
     assert TREND_TABLES <= set(inspect(pg_db.bind).get_table_names())
-    assert pg_db.scalar(select(func.count()).select_from(Trend)) == 52
+    # As 52 do lançamento e as 6 de 2026.
+    assert pg_db.scalar(select(func.count()).select_from(Trend)) == 58
     assert pg_db.scalar(select(func.count()).select_from(TrendResponse)) == 0
