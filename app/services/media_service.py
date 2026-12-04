@@ -77,6 +77,19 @@ def upload_avatar(db: Session, content: bytes) -> str:
     return f"{MEDIA_URL_PREFIX}{_store(db, content, content_type, prefix='avatar-')}"
 
 
+def upload_cover(db: Session, content: bytes) -> str:
+    """Salva a foto de capa do perfil; mesmas regras do avatar."""
+    content_type = detect_content_type(content[:16])
+
+    if content_type not in _AVATAR_TYPES:
+        raise UnsupportedMediaTypeError()
+
+    if not is_size_allowed(len(content), MAX_AVATAR_SIZE_BYTES):
+        raise MediaTooLargeError()
+
+    return f"{MEDIA_URL_PREFIX}{_store(db, content, content_type, prefix='cover-')}"
+
+
 def _store(db: Session, content: bytes, content_type: str, prefix: str = "") -> str:
     filename = f"{prefix}{uuid.uuid4()}.{_EXTENSIONS[content_type]}"
 
