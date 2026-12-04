@@ -108,6 +108,51 @@ def test_queue_reuses_the_oldest_trend_when_it_runs_out(
     assert response.json()["week_start"] == (monday - timedelta(days=14)).isoformat()
 
 
+def _current_id(client, user) -> str:
+    return client.get(f"{API}/trends/current", headers=auth_headers(user)).json()[
+        "trend_id"
+    ]
+
+
+def test_seasonal_trends_jump_the_queue_by_deadline(client, db, common_user, trends_on):
+    monday = week_start(local_today())
+    add_trend(db, released=False, title="Comum, cadastrada antes")
+    add_trend(
+        db, released=False, title="Sazonal tardia", queue_until=monday + timedelta(28)
+    )
+    # Na última semana em que vale, ainda entra, e na frente da que vale por mais tempo.
+    last_call = add_trend(
+        db, released=False, title="Sazonal no limite", queue_until=monday
+    )
+
+    assert _current_id(client, common_user) == str(last_call.trend_id)
+
+
+def test_expired_seasonal_trends_are_never_drawn(client, db, common_user, trends_on):
+    monday = week_start(local_today())
+    add_trend(
+        db, released=False, title="Venceu", queue_until=monday - timedelta(days=7)
+    )
+    regular = add_trend(db, released=False, title="Comum")
+
+    assert _current_id(client, common_user) == str(regular.trend_id)
+
+
+def test_expired_seasonal_trends_never_come_back_when_the_queue_recycles(
+    client, db, common_user, trends_on
+):
+    monday = week_start(local_today())
+    add_trend(
+        db,
+        title="Favoritos do ano passado",
+        queue_until=monday - timedelta(days=14),
+        week=monday - timedelta(days=21),
+    )
+    regular = add_trend(db, week=monday - timedelta(days=7), title="Comum")
+
+    assert _current_id(client, common_user) == str(regular.trend_id)
+
+
 def test_current_trend_without_trends_is_404(client, common_user, trends_on):
     response = client.get(f"{API}/trends/current", headers=auth_headers(common_user))
 

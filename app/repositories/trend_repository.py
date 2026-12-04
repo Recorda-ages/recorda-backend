@@ -41,13 +41,15 @@ def get_trends(db: Session, trend_ids: Collection[UUID]) -> dict[UUID, Trend]:
     return {trend.trend_id: trend for trend in db.scalars(stmt)}
 
 
-def next_queued_trend(db: Session) -> Trend | None:
-    """Próxima Trend da fila semanal.
+def next_queued_trend(db: Session, week: date) -> Trend | None:
+    """Próxima Trend da fila semanal para a semana que começa em `week`.
 
     Só entram Trends sem criador (as do time). Quando um usuário puder criar
     Trends, elas ficam fora da fila até alguém escolhê-las para uma semana.
-    As nunca publicadas vêm primeiro, na ordem do cadastro; depois, a
-    publicada há mais tempo, para a fila não acabar.
+    As nunca publicadas vêm primeiro: as sazonais ainda válidas (`queue_until`)
+    na frente, pela data-limite, e as outras na ordem do cadastro. Depois, a
+    publicada há mais tempo, para a fila não acabar. Sazonais vencidas nunca
+    voltam.
     """
     last_week = (
         select(TrendWeek.trend_id, func.max(TrendWeek.week_start).label("last_week"))
@@ -57,9 +59,14 @@ def next_queued_trend(db: Session) -> Trend | None:
     stmt = (
         select(Trend)
         .outerjoin(last_week, last_week.c.trend_id == Trend.trend_id)
-        .where(Trend.deleted_at.is_(None), Trend.creator_id.is_(None))
+        .where(
+            Trend.deleted_at.is_(None),
+            Trend.creator_id.is_(None),
+            or_(Trend.queue_until.is_(None), Trend.queue_until >= week),
+        )
         .order_by(
             last_week.c.last_week.asc().nulls_first(),
+            Trend.queue_until.asc().nulls_last(),
             Trend.created_at,
             Trend.trend_id,
         )
