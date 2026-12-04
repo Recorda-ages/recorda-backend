@@ -87,6 +87,10 @@ class Trend(Base):
     )
     scope_deezer_artist_id: Mapped[str | None] = mapped_column(String, nullable=True)
     scope_artist_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Trend sazonal (ex.: "Álbuns favoritos de 2026"): só é sorteada até a semana
+    # que começa nesta segunda-feira e, enquanto vale, passa na frente da fila.
+    # Depois disso não volta nem quando a fila recicla. Nulo: sempre na fila.
+    queue_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

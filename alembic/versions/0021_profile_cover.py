@@ -1,7 +1,7 @@
 """profile cover: mode, chosen music images and own photo
 
-Revision ID: 0020_profile_cover
-Revises: 0019_push
+Revision ID: 0021_profile_cover
+Revises: 0020_trends_2026
 Create Date: 2026-12-04
 
 Só colunas novas em app_user, com padrão AUTO: as contas existentes continuam com a
@@ -14,8 +14,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0020_profile_cover"
-down_revision: str | None = "0019_push"
+revision: str = "0021_profile_cover"
+down_revision: str | None = "0020_trends_2026"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

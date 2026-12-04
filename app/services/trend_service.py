@@ -107,7 +107,7 @@ def ensure_current_week(db: Session) -> tuple[date, Trend]:
     current_week = week_start(local_today())
     trend = repository.get_week_trend(db, current_week)
     if trend is None:
-        queued = repository.next_queued_trend(db)
+        queued = repository.next_queued_trend(db, current_week)
         if queued is None:
             raise TrendNotFoundError
         repository.assign_week(db, current_week, queued.trend_id)
