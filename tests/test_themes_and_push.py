@@ -12,7 +12,14 @@ from app.jobs import push_scheduler
 from app.models import PushCampaign, PushDevice, RecordaTheme, RecordaThemeDay
 from app.models.app_user import STATUS_SUSPENDED
 from app.services import push_service
-from tests.factories import add_follow, add_trend, add_user, auth_headers
+from tests.factories import (
+    add_follow,
+    add_notification,
+    add_trend,
+    add_trend_response,
+    add_user,
+    auth_headers,
+)
 from tests.test_recorda_routes import create_payload
 
 API = "/api/v1"
@@ -298,6 +305,9 @@ def test_scheduler_tick_respects_the_switch(monkeypatch, enabled):
     monkeypatch.setattr(
         push_service, "run_due_campaigns", lambda db, client: calls.append(1) or {}
     )
+    monkeypatch.setattr(
+        push_service, "send_pending_notifications", lambda db, client: 0
+    )
     monkeypatch.setattr(push_scheduler, "SessionLocal", lambda: _NullSession())
 
     assert push_scheduler.tick() == {}
@@ -310,3 +320,92 @@ class _NullSession:
 
     def __exit__(self, *exc):
         return False
+
+
+# ------------------------------------------------- Notificações sociais
+
+
+def _notify(db, recipient, type_, sender=None, created_at=None, **fields):
+    notification = add_notification(db, recipient, type_, sender=sender, **fields)
+    if created_at is not None:
+        notification.created_at = created_at
+        db.commit()
+    return notification
+
+
+def test_new_notifications_go_out_once_in_the_recipient_language(db, trends_on):
+    ana, bia = add_user(db, "ana"), add_user(db, "bia", language="en")
+    joao = add_user(db, "joao")
+    _devices(db, ana, bia)
+    trend = add_trend(db, title="6 álbuns favoritos")
+    post = add_trend_response(db, ana, trend)
+    like = _notify(db, ana, "LIKE", sender=joao)
+    _notify(db, bia, "NEW_FOLLOWER", sender=joao)
+    _notify(db, ana, "TREND_COMMENT", sender=joao, trend_response_id=post.response_id)
+    expo = ExpoStub()
+    now = datetime.now(UTC)
+
+    with expo.client() as client:
+        sent = push_service.send_pending_notifications(db, client, now)
+        again = push_service.send_pending_notifications(db, client, now)
+
+    assert sent == 3 and again == 0
+    [messages] = expo.requests
+    by_token = {}
+    for message in messages:
+        by_token.setdefault(message["to"], []).append(message["body"])
+    assert by_token["ExponentPushToken[0]"] == [
+        "@joao curtiu sua publicação",
+        '@joao comentou no seu post na trend "6 álbuns favoritos"',
+    ]
+    assert by_token["ExponentPushToken[1]"] == ["@joao started following you"]
+    assert messages[0]["title"] == "Recorda"
+    assert messages[0]["data"] == {
+        "type": "NOTIFICATION",
+        "notification_id": str(like.notification_id),
+        "notification_type": "LIKE",
+    }
+
+
+def test_old_notifications_and_users_without_devices_get_no_push(db):
+    ana, joao = add_user(db, "ana"), add_user(db, "joao")
+    nodevice = add_user(db, "nodevice")
+    _devices(db, ana)
+    now = datetime.now(UTC)
+    old = _notify(db, ana, "LIKE", sender=joao, created_at=now - timedelta(hours=2))
+    _notify(db, nodevice, "LIKE", sender=joao)
+    expo = ExpoStub()
+
+    with expo.client() as client:
+        assert push_service.send_pending_notifications(db, client, now) == 0
+
+    assert expo.requests == []
+    db.refresh(old)
+    assert old.pushed_at is not None
+
+
+def test_moderation_notice_needs_no_sender(db):
+    ana = add_user(db, "ana", language="es")
+    _devices(db, ana)
+    _notify(db, ana, "CONTENT_REMOVED")
+    expo = ExpoStub()
+
+    with expo.client() as client:
+        assert (
+            push_service.send_pending_notifications(db, client, datetime.now(UTC)) == 1
+        )
+
+    assert expo.requests[0][0]["body"] == (
+        "Una publicación tuya fue eliminada por la moderación."
+    )
+
+
+def test_scheduler_tick_sends_notifications_too(monkeypatch):
+    monkeypatch.setattr(settings, "push_enabled", True)
+    monkeypatch.setattr(push_service, "run_due_campaigns", lambda db, client: {})
+    monkeypatch.setattr(
+        push_service, "send_pending_notifications", lambda db, client: 2
+    )
+    monkeypatch.setattr(push_scheduler, "SessionLocal", lambda: _NullSession())
+
+    assert push_scheduler.tick() == {"NOTIFICATIONS": 2}

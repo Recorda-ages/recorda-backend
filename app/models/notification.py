@@ -62,6 +62,13 @@ class Notification(Base):
             "is_read",
             text("created_at DESC"),
         ),
+        # Fila do push: só as que ainda não foram enviadas.
+        Index(
+            "ix_notification_unpushed",
+            "created_at",
+            postgresql_where=text("pushed_at IS NULL"),
+            sqlite_where=text("pushed_at IS NULL"),
+        ),
     )
 
     notification_id: Mapped[uuid.UUID] = mapped_column(
@@ -97,4 +104,9 @@ class Notification(Base):
         nullable=False,
         default=now_utc,
         server_default=func.now(),
+    )
+    # Quando o push desta notificação foi reservado (ou nunca, se NULL). As antigas
+    # nascem preenchidas pela migration, para não serem enviadas.
+    pushed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
