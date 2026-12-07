@@ -83,6 +83,22 @@ class CurrentTrend(TrendDetail):
     next_trend_at: datetime
 
 
+class TrendHistoryItem(TrendRead):
+    """Uma Trend já publicada, na lista de todas as Trends."""
+
+    # Semana mais recente em que a Trend rodou (a fila reaproveita as antigas).
+    last_week_start: date
+    is_current: bool
+    responses_count: int
+    my_response_id: UUID | None = None
+    # Capas do primeiro item das respostas mais recentes, para a vitrine.
+    preview_images: list[str]
+
+
+class TrendHistory(BaseModel):
+    items: list[TrendHistoryItem]
+
+
 class TimelineItem(BaseModel):
     kind: Literal["RECORDA", "TREND_RESPONSE"]
     recorda: FeedItem | None = None

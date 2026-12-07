@@ -644,3 +644,64 @@ def test_private_answers_cannot_be_liked_or_commented(
     assert (
         client.post(f"{base}/comments", json={"content": "x"}, headers=headers)
     ).status_code == 403
+
+
+# ------------------------------------------------------------- Histórico
+
+
+def test_history_lists_every_released_trend_current_first(
+    client, db, common_user, trends_on
+):
+    monday = week_start(local_today())
+    current = add_trend(db, title="Da semana")
+    last_week = add_trend(db, title="Semana passada")
+    rerun = add_trend(db, week=monday - timedelta(days=21), title="Rodou duas vezes")
+    db.add(TrendWeek(week_start=monday - timedelta(days=35), trend_id=rerun.trend_id))
+    db.commit()
+    add_trend(db, released=False, title="Ainda na fila")
+    removed = add_trend(db, title="Removida")
+    removed.deleted_at = now_utc()
+    db.commit()
+
+    other = add_user(db, "other")
+    mine = add_trend_response(db, common_user, last_week)
+    add_trend_response(db, other, last_week)
+
+    response = client.get(f"{API}/trends/history", headers=auth_headers(common_user))
+
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert [i["title"] for i in items] == [
+        "Da semana",
+        "Semana passada",
+        "Rodou duas vezes",
+    ]
+    assert [i["is_current"] for i in items] == [True, False, False]
+    assert items[0]["trend_id"] == str(current.trend_id)
+    assert items[1]["responses_count"] == 2
+    assert items[1]["my_response_id"] == str(mine.response_id)
+    assert items[1]["preview_images"] == ["https://e.deezer.com/1.jpg"] * 2
+    assert items[2]["week_start"] == (monday - timedelta(days=35)).isoformat()
+    assert items[2]["last_week_start"] == (monday - timedelta(days=21)).isoformat()
+    assert items[2]["responses_count"] == 0
+    assert items[2]["my_response_id"] is None
+    assert items[2]["preview_images"] == []
+
+
+def test_history_requires_authentication(client, trends_on):
+    assert client.get(f"{API}/trends/history").status_code == 401
+
+
+def test_a_past_trend_still_takes_responses(client, db, common_user, trends_on, deezer):
+    add_trend(db, title="Da semana")
+    past = add_trend(db, title="Semana passada")
+    deezer(ALBUMS)
+
+    response = client.post(
+        f"{API}/trends/{past.trend_id}/responses",
+        json=_body(1, 2, 3),
+        headers=auth_headers(common_user),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["trend"]["trend_id"] == str(past.trend_id)
