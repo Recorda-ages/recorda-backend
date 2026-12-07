@@ -119,6 +119,100 @@ def first_weeks(db: Session, trend_ids: Collection[UUID]) -> dict[UUID, date]:
     return dict(db.execute(stmt).all())
 
 
+def released_trends(db: Session, current_week: date) -> list[tuple[Trend, date, date]]:
+    """Trends ativas já publicadas, com a primeira e a última semana.
+
+    Da que rodou mais recentemente para a mais antiga.
+    """
+    weeks = (
+        select(
+            TrendWeek.trend_id,
+            func.min(TrendWeek.week_start).label("first_week"),
+            func.max(TrendWeek.week_start).label("last_week"),
+        )
+        .where(TrendWeek.week_start <= current_week)
+        .group_by(TrendWeek.trend_id)
+        .subquery()
+    )
+    stmt = (
+        select(Trend, weeks.c.first_week, weeks.c.last_week)
+        .join(weeks, weeks.c.trend_id == Trend.trend_id)
+        .where(Trend.deleted_at.is_(None))
+        .order_by(weeks.c.last_week.desc(), Trend.trend_id)
+    )
+    return [(trend, first, last) for trend, first, last in db.execute(stmt).all()]
+
+
+def count_responses_by_trend(
+    db: Session, trend_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    if not trend_ids:
+        return {}
+    stmt = (
+        select(TrendResponse.trend_id, func.count())
+        .join(AppUser, AppUser.user_id == TrendResponse.user_id)
+        .where(TrendResponse.trend_id.in_(trend_ids))
+        .group_by(TrendResponse.trend_id)
+    )
+    return dict(db.execute(only_active_users(only_live(stmt, TrendResponse))).all())
+
+
+def live_response_ids_by_trend(
+    db: Session, user_id: UUID, trend_ids: Collection[UUID]
+) -> dict[UUID, UUID]:
+    if not trend_ids:
+        return {}
+    stmt = select(TrendResponse.trend_id, TrendResponse.response_id).where(
+        TrendResponse.user_id == user_id,
+        TrendResponse.trend_id.in_(trend_ids),
+        TrendResponse.deleted_at.is_(None),
+    )
+    return dict(db.execute(stmt).all())
+
+
+def preview_images(
+    db: Session, trend_ids: Collection[UUID], per_trend: int
+) -> dict[UUID, list[str]]:
+    """Capa do primeiro item das respostas mais recentes de cada Trend.
+
+    Só capas de discos e artistas, sem autor: vale para qualquer conta.
+    """
+    if not trend_ids:
+        return {}
+    rank = (
+        func.row_number()
+        .over(
+            partition_by=TrendResponse.trend_id,
+            order_by=(TrendResponse.created_at.desc(), TrendResponse.response_id),
+        )
+        .label("rank")
+    )
+    ranked = only_active_users(
+        only_live(
+            select(TrendResponse.trend_id, TrendResponseItem.image_url, rank)
+            .join(
+                TrendResponseItem,
+                TrendResponseItem.response_id == TrendResponse.response_id,
+            )
+            .join(AppUser, AppUser.user_id == TrendResponse.user_id)
+            .where(
+                TrendResponse.trend_id.in_(trend_ids),
+                TrendResponseItem.position == 1,
+            ),
+            TrendResponse,
+        )
+    ).subquery()
+    stmt = (
+        select(ranked.c.trend_id, ranked.c.image_url)
+        .where(ranked.c.rank <= per_trend)
+        .order_by(ranked.c.trend_id, ranked.c.rank)
+    )
+    images: dict[UUID, list[str]] = {}
+    for trend_id, image_url in db.execute(stmt).all():
+        images.setdefault(trend_id, []).append(image_url)
+    return images
+
+
 # ------------------------------------------------------------- Respostas
 
 

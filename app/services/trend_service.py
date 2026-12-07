@@ -37,6 +37,8 @@ from app.schemas.recorda import RecordaLikeState
 from app.schemas.trend import (
     CurrentTrend,
     TrendDetail,
+    TrendHistory,
+    TrendHistoryItem,
     TrendRead,
     TrendResponseCreate,
     TrendResponseItemRead,
@@ -48,6 +50,7 @@ from app.services import music_service, profile_service
 from app.services.feed_service import _decode_cursor, _encode_cursor
 
 FOLLOWING_PREVIEW_LIMIT = 10
+HISTORY_PREVIEW_IMAGES = 3
 
 ALLOWED_LAYOUTS = {
     1: {LAYOUT_HERO},
@@ -124,6 +127,30 @@ def get_current_trend(db: Session, viewer: AppUser | None) -> CurrentTrend:
         **detail.model_dump(),
         next_trend_at=local_midnight_utc(current_week + timedelta(days=7)),
     )
+
+
+def list_history(db: Session, viewer: AppUser) -> TrendHistory:
+    """Todas as Trends já publicadas, a da semana primeiro. Todas aceitam resposta."""
+    current_week, current = ensure_current_week(db)
+    released = repository.released_trends(db, current_week)
+    trend_ids = [trend.trend_id for trend, _, _ in released]
+    counts = repository.count_responses_by_trend(db, trend_ids)
+    mine = repository.live_response_ids_by_trend(db, viewer.user_id, trend_ids)
+    images = repository.preview_images(db, trend_ids, HISTORY_PREVIEW_IMAGES)
+    items = [
+        TrendHistoryItem(
+            **to_trend_read(trend, first_week).model_dump(),
+            last_week_start=last_week,
+            is_current=trend.trend_id == current.trend_id,
+            responses_count=counts.get(trend.trend_id, 0),
+            my_response_id=mine.get(trend.trend_id),
+            preview_images=images.get(trend.trend_id, []),
+        )
+        for trend, first_week, last_week in released
+    ]
+    # A da semana sempre no topo, mesmo que tenha rodado antes em outra semana.
+    items.sort(key=lambda item: not item.is_current)
+    return TrendHistory(items=items)
 
 
 def get_trend_detail(

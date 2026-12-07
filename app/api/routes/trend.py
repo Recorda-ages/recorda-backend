@@ -24,6 +24,7 @@ from app.schemas.trend import (
     CurrentTrend,
     TimelinePage,
     TrendDetail,
+    TrendHistory,
     TrendResponseCreate,
     TrendResponsePage,
     TrendResponseRead,
@@ -106,6 +107,18 @@ def get_current_trend(
     sem resposta própria e sem respostas de quem a pessoa segue.
     """
     return _run(lambda: trend_service.get_current_trend(db, current_user))
+
+
+@router.get("/history", response_model=TrendHistory)
+def list_trend_history(
+    current_user: AppUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TrendHistory:
+    """Todas as Trends já publicadas, a da semana primeiro.
+
+    Qualquer uma aceita resposta, não só a da semana.
+    """
+    return _run(lambda: trend_service.list_history(db, current_user))
 
 
 @router.get("/{trend_id}", response_model=TrendDetail)
