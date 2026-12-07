@@ -34,12 +34,19 @@ def search_artists(
 @router.get("/albums/search", response_model=list[AlbumRead])
 def search_albums(
     q: str = Query(min_length=1),
+    offset: int = Query(default=0, ge=0, lt=music_service.ALBUM_SEARCH_MAX_OFFSET),
+    limit: int = Query(
+        default=music_service.ALBUM_SEARCH_PAGE_SIZE,
+        ge=1,
+        le=music_service.ALBUM_SEARCH_PAGE_SIZE,
+    ),
     client: httpx.Client = Depends(get_deezer_client),
 ) -> list[AlbumRead]:
+    """Album search, paged with `offset` (Deezer pages it up to 300 results)."""
     stripped = q.strip()
     if not stripped:
         return []
-    return music_service.search_albums(client, stripped)
+    return music_service.search_albums(client, stripped, offset=offset, limit=limit)
 
 
 @router.get("/artists/popular", response_model=list[ArtistRead])

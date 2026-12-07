@@ -2,7 +2,11 @@
 
 from datetime import timedelta
 
+import httpx
+
+from app.core.http import get_deezer_client
 from app.core.time import now_utc
+from app.main import app
 from app.models.app_user import STATUS_SUSPENDED
 from app.models.notification import TYPE_LIKE, TYPE_TREND_LIKE
 from tests.factories import (
@@ -191,6 +195,109 @@ def test_album_search_maps_deezer_results(client, deezer):
             "title": "Discovery",
             "artist": "Daft Punk",
             "cover_url": "https://e.deezer.com/d.jpg",
+            "record_type": None,
         }
     ]
     assert client.get(f"{API}/music/albums/search", params={"q": "  "}).json() == []
+
+
+def _album(id_, title, artist, record_type="album"):
+    return {
+        "id": id_,
+        "title": title,
+        "artist": {"name": artist},
+        "cover_medium": f"https://e.deezer.com/{id_}.jpg",
+        "record_type": record_type,
+    }
+
+
+def _track(title, artist, album_id, album_title):
+    return {
+        "title": title,
+        "artist": {"name": artist},
+        "album": {
+            "id": album_id,
+            "title": album_title,
+            "cover_medium": f"https://e.deezer.com/{album_id}.jpg",
+        },
+    }
+
+
+def test_album_search_finds_the_album_of_a_song_and_drops_reissues(client, deezer):
+    deezer(
+        {
+            "/search/album": {
+                "data": [
+                    _album(1, "As It Was", "Cover Band", "single"),
+                    _album(2, "As It Was", "Harry Styles", "single"),
+                    _album(3, "As It Was", "Harry Styles", "single"),
+                    _album(4, "Greatest Hits", "Someone"),
+                ]
+            },
+            "/search": {
+                "data": [
+                    _track("As It Was", "Harry Styles", 2, "As It Was"),
+                    _track("As It Was", "Harry Styles", 9, "Harry's House"),
+                    _track("Something else", "Nobody", 8, "Unrelated"),
+                ]
+            },
+        }
+    )
+
+    body = client.get(f"{API}/music/albums/search", params={"q": "as it was"}).json()
+
+    # The popular song's albums first, then Deezer's order; the same title by the
+    # same artist once; a song that doesn't match brings nothing.
+    assert [(a["id"], a["title"]) for a in body] == [
+        (2, "As It Was"),
+        (9, "Harry's House"),
+        (1, "As It Was"),
+        (4, "Greatest Hits"),
+    ]
+    assert body[1]["artist"] == "Harry Styles"
+    assert body[0]["record_type"] == "single"
+
+
+def test_album_search_pages_with_offset(client):
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, dict(request.url.params)))
+        if request.url.path == "/search":
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, json={"data": [_album(7, "Lover", "Taylor Swift")]})
+
+    app.dependency_overrides[get_deezer_client] = lambda: httpx.Client(
+        base_url="https://api.deezer.com", transport=httpx.MockTransport(handler)
+    )
+
+    first = client.get(f"{API}/music/albums/search", params={"q": "taylor"})
+    later = client.get(
+        f"{API}/music/albums/search", params={"q": "taylor", "offset": 50}
+    )
+
+    assert first.json()[0]["title"] == later.json()[0]["title"] == "Lover"
+    album_calls = [params for path, params in seen if path == "/search/album"]
+    assert album_calls == [
+        {"q": "taylor", "index": "0", "limit": "50"},
+        {"q": "taylor", "index": "50", "limit": "50"},
+    ]
+    # Song albums only on the first page.
+    assert [path for path, _ in seen].count("/search") == 1
+    too_far = client.get(f"{API}/music/albums/search", params={"q": "x", "offset": 300})
+    assert too_far.status_code == 422
+
+
+def test_album_search_answers_when_song_search_fails(client):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/search":
+            return httpx.Response(500)
+        return httpx.Response(200, json={"data": [_album(7, "Lover", "Taylor Swift")]})
+
+    app.dependency_overrides[get_deezer_client] = lambda: httpx.Client(
+        base_url="https://api.deezer.com", transport=httpx.MockTransport(handler)
+    )
+
+    response = client.get(f"{API}/music/albums/search", params={"q": "lover"})
+
+    assert [a["id"] for a in response.json()] == [7]

@@ -15,7 +15,12 @@ MUSIC_UNAVAILABLE_MESSAGE = "Serviço de música indisponível"
 
 ARTIST_SEARCH_FETCH_LIMIT = 50
 ARTIST_SEARCH_RESULT_LIMIT = 25
-ALBUM_SEARCH_RESULT_LIMIT = 25
+ALBUM_SEARCH_PAGE_SIZE = 50
+# Deezer stops paging a search at 300 results.
+ALBUM_SEARCH_MAX_OFFSET = 300
+# Song search behind album search: typing a song finds the album it is on. Only
+# the most popular songs, or covers of them would crowd the albums.
+ALBUM_SEARCH_TRACK_LIMIT = 5
 ARTIST_POPULAR_LIMIT = 25
 TRACK_POPULAR_LIMIT = 25
 
@@ -102,21 +107,103 @@ def search_artists(client: httpx.Client, q: str) -> list[ArtistRead]:
     ]
 
 
-def search_albums(client: httpx.Client, q: str) -> list[AlbumRead]:
+def search_albums(
+    client: httpx.Client,
+    q: str,
+    *,
+    offset: int = 0,
+    limit: int = ALBUM_SEARCH_PAGE_SIZE,
+) -> list[AlbumRead]:
+    """Albums for `q`, one page of Deezer's album search at `offset`.
+
+    Deezer's order (it weighs popularity) is kept inside each relevance tier: the
+    title is the query, then every word of the query is in title and artist, then
+    the rest. The first page also brings the albums of the most popular songs that
+    match, ahead in their tier, so a song name finds its album. Re-releases with the
+    same title and artist show once.
+    """
     data = _get_data(
-        client, "/search/album", params={"q": q, "limit": ALBUM_SEARCH_RESULT_LIMIT}
+        client, "/search/album", params={"q": q, "index": offset, "limit": limit}
     )
-    albums = _unique_by(data, lambda a: a.get("id"))[:ALBUM_SEARCH_RESULT_LIMIT]
+    # A song's album that the album search also found keeps the fuller album object.
+    found = {album.get("id"): album for album in data}
+    candidates = [
+        (found.get(album.get("id"), album), tier)
+        for album, tier in (
+            _albums_of_matching_tracks(client, q) if offset == 0 else []
+        )
+    ]
+    candidates += [
+        (album, _album_tier(album.get("title", ""), album, q)) for album in data
+    ]
+    candidates = [
+        (album, tier)
+        for album, tier in candidates
+        if str(album.get("id") or "").isdigit()
+        and int(album["id"]) > 0
+        and album.get("title")
+    ]
+    unique = _unique_by(candidates, lambda pair: pair[0]["id"])
+    unique = _unique_by(
+        unique,
+        lambda pair: (normalize(pair[0]["title"]), normalize(_album_artist(pair[0]))),
+    )
+    indexed = list(enumerate(unique))
+    indexed.sort(key=lambda item: (item[1][1], item[0]))
     return [
         AlbumRead(
-            id=a["id"],
-            title=a["title"],
-            artist=(a.get("artist") or {}).get("name", ""),
-            cover_url=a.get("cover_medium") or a.get("cover"),
+            id=album["id"],
+            title=album["title"],
+            artist=_album_artist(album),
+            cover_url=album.get("cover_medium") or album.get("cover"),
+            record_type=album.get("record_type"),
         )
-        for a in albums
-        if a.get("id") and a.get("title")
+        for _, (album, _tier) in indexed
     ]
+
+
+def _album_artist(album: dict[str, Any]) -> str:
+    artist = album.get("artist")
+    return (artist.get("name") if isinstance(artist, dict) else None) or ""
+
+
+def _album_tier(title: str, album: dict[str, Any], q: str) -> int:
+    """0: the title is the query; 1: every word of the query is in title and artist."""
+    query = normalize(q)
+    if normalize(title) == query:
+        return 0
+    words = f"{normalize(title)} {normalize(_album_artist(album))}"
+    return 1 if all(word in words for word in query.split()) else 2
+
+
+def _albums_of_matching_tracks(
+    client: httpx.Client, q: str
+) -> list[tuple[dict[str, Any], int]]:
+    """Albums of the most popular songs whose name and artist hold every word of `q`.
+
+    Best effort: if the song search fails, the album search still answers.
+    """
+    try:
+        tracks = _get_data(
+            client, "/search", params={"q": q, "limit": ALBUM_SEARCH_TRACK_LIMIT}
+        )
+    except HTTPException:
+        return []
+    albums = []
+    for track in tracks:
+        album = track.get("album")
+        if not isinstance(album, dict):
+            continue
+        if _album_tier(track.get("title", ""), track, q) > 1:
+            continue
+        # A song's album object has no artist: the song's artist made it.
+        album = {**album, "artist": track.get("artist")}
+        tier = min(
+            _album_tier(track.get("title", ""), track, q),
+            _album_tier(album.get("title", ""), album, q),
+        )
+        albums.append((album, tier))
+    return albums
 
 
 class MusicUnavailableError(Exception):
