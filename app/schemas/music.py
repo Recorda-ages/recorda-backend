@@ -20,6 +20,8 @@ class AlbumRead(BaseModel):
     title: str
     artist: str
     cover_url: str | None
+    # Deezer's kind of release: "album", "ep", "single" or "compile".
+    record_type: str | None = None
 
 
 class TrackPreviewRead(BaseModel):
