@@ -21,7 +21,7 @@ def get_ranking(
     """Quem mais publicou Recordas no período, com a posição de quem pergunta."""
     return ranking_service.get_ranking(
         db=db,
-        current_user_id=current_user.user_id,
+        current_user=current_user,
         period=period,
         scope=scope,
         limit=limit,

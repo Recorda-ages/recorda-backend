@@ -59,11 +59,12 @@ def _rank(rows: list[tuple[AppUser, int]]) -> list[tuple[int, AppUser, int]]:
 
 def get_ranking(
     db: Session,
-    current_user_id: UUID,
+    current_user: AppUser,
     period: RankingPeriod,
     scope: RankingScope,
     limit: int,
 ) -> RankingResponse:
+    current_user_id = current_user.user_id
     current_window, previous_window = _windows(period, local_today())
     friends_only = scope == RankingScope.FRIENDS
 
@@ -100,14 +101,21 @@ def get_ranking(
     ]
 
     mine = next((row for row in current if row[1].user_id == current_user_id), None)
+    identity = {
+        "name": current_user.name,
+        "profile_picture_url": current_user.profile_picture_url,
+        "user_id": current_user_id,
+        "username": current_user.username,
+    }
     me = (
         RankingMe(
+            **identity,
             position=mine[0],
             recordas_count=mine[2],
             position_change=change(current_user_id, mine[0]),
         )
         if mine
-        else RankingMe(recordas_count=0)
+        else RankingMe(**identity, recordas_count=0)
     )
 
     return RankingResponse(period=period, scope=scope, entries=entries, me=me)

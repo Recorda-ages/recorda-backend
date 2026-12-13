@@ -34,6 +34,10 @@ class RankingEntry(BaseModel):
 
 
 class RankingMe(BaseModel):
+    user_id: UUID
+    username: str
+    name: str
+    profile_picture_url: str | None = None
     position: int | None = Field(
         default=None, description="Nulo quando a pessoa ainda não publicou no período"
     )

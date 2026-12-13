@@ -53,11 +53,9 @@ def test_all_scope_adds_public_accounts_but_not_unfollowed_private_ones(client, 
     body = client.get(URL, params={"scope": "all"}, headers=auth_headers(me)).json()
 
     assert _names(body) == [(1, "publica", 2)]
-    assert body["me"] == {
-        "position": None,
-        "recordas_count": 0,
-        "position_change": None,
-    }
+    assert body["me"]["position"] is None
+    assert body["me"]["recordas_count"] == 0
+    assert body["me"]["username"] == "eu"
 
 
 def test_ties_share_the_position(client, db):
