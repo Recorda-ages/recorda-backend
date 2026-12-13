@@ -18,6 +18,7 @@ from app.api.routes import (
     music,
     notification,
     push_device,
+    ranking,
     recorda,
     recorda_theme,
     report,
@@ -142,3 +143,4 @@ def root() -> dict:
 
 app.include_router(metrics.router, prefix="/api/v1")
 app.include_router(metrics.user_metrics_router, prefix="/api/v1")
+app.include_router(ranking.router, prefix="/api/v1")
