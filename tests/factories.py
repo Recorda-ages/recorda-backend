@@ -376,3 +376,35 @@ def deezer_track(track_id: int, *, artist_id: int = 27):
         "artist": {"id": artist_id, "name": f"Artist {artist_id}"},
         "album": {"id": 1, "cover_big": f"https://e.deezer.com/track/{track_id}.jpg"},
     }
+
+
+# Cabeçalhos MP3 Layer III sem CRC: MPEG-1 128 kbps 44,1 kHz (417 bytes, 1152
+# amostras), MPEG-2 64 kbps 22,05 kHz (208 bytes) e MPEG-2.5 64 kbps 11,025 kHz
+# (417 bytes), ambos com 576 amostras.
+MP3_MPEG1_HEADER = bytes([0xFF, 0xFB, 0x90, 0x00])
+MP3_MPEG2_HEADER = bytes([0xFF, 0xF3, 0x80, 0x00])
+MP3_MPEG25_HEADER = bytes([0xFF, 0xE3, 0x80, 0x00])
+MP3_FRAME_LENGTHS = {
+    MP3_MPEG1_HEADER: 417,
+    MP3_MPEG2_HEADER: 208,
+    MP3_MPEG25_HEADER: 417,
+}
+
+
+def mp3_bytes(
+    frames: int,
+    *,
+    header: bytes = MP3_MPEG1_HEADER,
+    id3: bool = False,
+    info_frame: bool = False,
+) -> bytes:
+    """MP3 sintético: quadros válidos com conteúdo zerado."""
+    length = MP3_FRAME_LENGTHS[header]
+    frame = header + bytes(length - 4)
+    data = b""
+    if id3:
+        # Tag ID3v2.3 de 20 bytes de conteúdo (tamanho em syncsafe).
+        data += b"ID3\x03\x00\x00\x00\x00\x00\x14" + bytes(20)
+    if info_frame:
+        data += header + bytes(32) + b"Info" + bytes(length - 40)
+    return data + frame * frames

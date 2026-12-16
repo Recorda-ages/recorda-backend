@@ -8,6 +8,7 @@ from app.api.routes import (
     auth,
     calendar,
     comment,
+    daily_song,
     feed,
     follow,
     follow_request,
@@ -85,6 +86,10 @@ tags_metadata = [
         ),
     },
     {
+        "name": "games",
+        "description": "Adivinha o som: a música do dia em até 6 tentativas.",
+    },
+    {
         "name": "retrospectives",
         "description": "Retrospectivas de Recordas.",
     },
@@ -144,3 +149,4 @@ def root() -> dict:
 app.include_router(metrics.router, prefix="/api/v1")
 app.include_router(metrics.user_metrics_router, prefix="/api/v1")
 app.include_router(ranking.router, prefix="/api/v1")
+app.include_router(daily_song.router, prefix="/api/v1")
