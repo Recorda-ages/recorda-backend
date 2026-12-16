@@ -63,6 +63,13 @@ def get_popular_tracks(
     return music_service.get_popular_tracks(client)
 
 
+@router.get("/albums/popular", response_model=list[AlbumRead])
+def get_popular_albums(
+    client: httpx.Client = Depends(get_deezer_client),
+) -> list[AlbumRead]:
+    return music_service.get_popular_albums(client)
+
+
 @router.get(
     "/tracks/{track_id}/preview",
     response_model=TrackPreviewRead,
