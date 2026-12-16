@@ -16,3 +16,14 @@ def get_deezer_client() -> Generator[httpx.Client]:
         yield client
     finally:
         client.close()
+
+
+def get_audio_client() -> Generator[httpx.Client]:
+    """Cliente para baixar a prévia MP3 de uma música (links do CDN do Deezer)."""
+    client = httpx.Client(
+        timeout=settings.deezer_timeout_seconds, follow_redirects=True
+    )
+    try:
+        yield client
+    finally:
+        client.close()
