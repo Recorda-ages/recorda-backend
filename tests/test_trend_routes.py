@@ -299,6 +299,41 @@ def test_post_copies_items_from_deezer(client, db, common_user, trends_on, deeze
     assert db.scalar(select(TrendResponseItem.title).limit(1)) is not None
 
 
+def test_post_keeps_names_on_the_card_by_default(
+    client, db, common_user, trends_on, deezer
+):
+    trend = add_trend(db)
+    deezer(ALBUMS)
+
+    response = client.post(
+        f"{API}/trends/{trend.trend_id}/responses",
+        json=_body(1, 2, 3),
+        headers=auth_headers(common_user),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["show_names"] is True
+
+
+def test_post_can_hide_names_on_the_card(client, db, common_user, trends_on, deezer):
+    trend = add_trend(db)
+    deezer(ALBUMS)
+
+    created = client.post(
+        f"{API}/trends/{trend.trend_id}/responses",
+        json=_body(1, 2, 3, show_names=False),
+        headers=auth_headers(common_user),
+    )
+    response_id = created.json()["response_id"]
+    read = client.get(
+        f"{API}/trend-responses/{response_id}", headers=auth_headers(common_user)
+    )
+
+    assert created.status_code == 201
+    assert created.json()["show_names"] is False
+    assert read.json()["show_names"] is False
+
+
 def test_post_artist_and_track_snapshots(client, db, common_user, trends_on, deezer):
     trend = add_trend(db, item_type="MIXED", item_count=3)
     deezer(

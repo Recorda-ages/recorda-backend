@@ -272,6 +272,7 @@ def create_response(
         user_id=author.user_id,
         theme=body.theme,
         layout=body.layout,
+        show_names=body.show_names,
         via_response_id=via.response_id if via else None,
     )
     db.add(response)
@@ -403,6 +404,7 @@ def hydrate(
                 ),
                 theme=response.theme,
                 layout=response.layout,
+                show_names=response.show_names,
                 items=[
                     TrendResponseItemRead(
                         position=item.position,
