@@ -23,6 +23,7 @@ ALBUM_SEARCH_MAX_OFFSET = 300
 ALBUM_SEARCH_TRACK_LIMIT = 5
 ARTIST_POPULAR_LIMIT = 25
 TRACK_POPULAR_LIMIT = 25
+ALBUM_POPULAR_LIMIT = 25
 
 # Deezer preview links expire ~15 minutes after being issued; cache for less than that.
 PREVIEW_CACHE_SECONDS = 600
@@ -322,6 +323,25 @@ def get_popular_tracks(client: httpx.Client) -> list[TrackRead]:
             genre_id=t.get("genre_id"),
         )
         for t in unique
+    ]
+
+
+def get_popular_albums(client: httpx.Client) -> list[AlbumRead]:
+    """Deezer's album chart: suggestions to pick from before typing a search."""
+    data = _get_data(client, "/chart/0/albums", params={"limit": ALBUM_POPULAR_LIMIT})
+    valid = [a for a in data if str(a.get("id") or "").isdigit() and a.get("title")]
+    unique = _unique_by(
+        valid, lambda a: (normalize(a["title"]), normalize(_album_artist(a)))
+    )[:ALBUM_POPULAR_LIMIT]
+    return [
+        AlbumRead(
+            id=a["id"],
+            title=a["title"],
+            artist=_album_artist(a),
+            cover_url=a.get("cover_medium") or a.get("cover"),
+            record_type=a.get("record_type"),
+        )
+        for a in unique
     ]
 
 

@@ -42,6 +42,29 @@ POPULAR_TRACKS_RESPONSE = {
     ]
 }
 
+POPULAR_ALBUMS_RESPONSE = {
+    "data": [
+        {
+            "id": 300,
+            "title": "Caju",
+            "artist": {"name": "Liniker"},
+            "cover_medium": "https://e.deezer.com/caju.jpg",
+            "record_type": "album",
+        },
+        # The same release again under another id shows once.
+        {"id": 301, "title": "CAJU", "artist": {"name": "liniker"}, "cover": "x.jpg"},
+        # Entries without a valid id or title are dropped.
+        {"id": None, "title": "Broken"},
+        {"id": 302, "title": "", "artist": {"name": "Nobody"}},
+        {
+            "id": 303,
+            "title": "GNX",
+            "artist": {"name": "Kendrick Lamar"},
+            "cover": "g.jpg",
+        },
+    ]
+}
+
 TRACKS_RESPONSE = {
     "data": [
         {
@@ -105,6 +128,7 @@ def music_client():
             "/search": TRACKS_RESPONSE,
             "/chart/0/artists": POPULAR_ARTISTS_RESPONSE,
             "/chart/0/tracks": POPULAR_TRACKS_RESPONSE,
+            "/chart/0/albums": POPULAR_ALBUMS_RESPONSE,
         }
     )
 
@@ -396,6 +420,32 @@ def test_tracks_popular_returns_list(music_client: TestClient):
     assert len(data) == 1
     assert data[0]["title"] == "Lose Yourself"
     assert data[0]["preview_url"] == "https://cdns-preview.dzcdn.net/lose.mp3"
+
+
+def test_albums_popular_returns_unique_albums(music_client: TestClient):
+    resp = music_client.get("/api/v1/music/albums/popular")
+    assert resp.status_code == 200
+    assert resp.json() == [
+        {
+            "id": 300,
+            "title": "Caju",
+            "artist": "Liniker",
+            "cover_url": "https://e.deezer.com/caju.jpg",
+            "record_type": "album",
+        },
+        {
+            "id": 303,
+            "title": "GNX",
+            "artist": "Kendrick Lamar",
+            "cover_url": "g.jpg",
+            "record_type": None,
+        },
+    ]
+
+
+def test_albums_popular_deezer_unavailable(error_client: TestClient):
+    resp = error_client.get("/api/v1/music/albums/popular")
+    assert resp.status_code == 502
 
 
 def test_tracks_popular_deezer_unavailable(error_client: TestClient):
