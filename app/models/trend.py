@@ -8,6 +8,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     Uuid,
     func,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -138,6 +140,10 @@ class TrendResponse(Base):
     )
     theme: Mapped[str] = mapped_column(String, nullable=False)
     layout: Mapped[str] = mapped_column(String, nullable=False)
+    # Se o card mostra o nome de cada álbum, artista ou música junto da imagem.
+    show_names: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=true()
+    )
     via_response_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid,
         ForeignKey("trend_response.response_id", ondelete="SET NULL"),

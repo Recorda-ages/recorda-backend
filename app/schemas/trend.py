@@ -35,6 +35,8 @@ class TrendResponseCreate(BaseModel):
     items: list[TrendResponseItemCreate] = Field(min_length=1, max_length=6)
     theme: Theme
     layout: Layout
+    # Nomes dos itens no card; quem não manda (app antigo) fica com os nomes.
+    show_names: bool = True
     via_response_id: UUID | None = None
 
 
@@ -58,6 +60,7 @@ class TrendResponseRead(BaseModel):
     author: FeedAuthor
     theme: Theme
     layout: Layout
+    show_names: bool = True
     items: list[TrendResponseItemRead]
     via: TrendResponseVia | None = None
     likes_count: int
